@@ -11,41 +11,67 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""Format module release reports and notes."""
+"""Format module reports for the terminal, GitHub Actions, and release notes."""
 
 import re
 from urllib.parse import quote
 
-from .releases import Commit, ModuleReport
+from .history import Commit, ModuleReport
 
+# A trailing pull request reference, as GitHub appends to squash merges.
 PR_REFERENCE = re.compile(r"\(#([1-9][0-9]*)\)$")
+
+# GitHub rejects step summaries above 1 MiB. Leave room for other steps.
+SUMMARY_LIMIT_BYTES = 900_000
+
+STATUS_HEADER = ("Module", "Latest release", "Comparison base", "Status")
 
 
 def markdown_text(value: str) -> str:
+    """Escape characters that Markdown would render as formatting.
+
+    ``@`` is included so that commit subjects do not mention GitHub users.
+    """
     return re.sub(r"([\\`*_[\]<>~|@])", r"\\\1", value)
 
 
 def commit_list(
     commits: list[Commit], repository_url: str, *, link_commits: bool
 ) -> str:
+    """Format commits as a Markdown list with linked pull requests.
+
+    Args:
+        commits: Commits to list, in the given order.
+        repository_url: Web URL of the repository, for the links.
+        link_commits: Prefix each item with a link to its commit. Release
+            notes omit it, because GitHub shows the compared commits itself.
+    """
     lines: list[str] = []
     for commit in commits:
         match = PR_REFERENCE.search(commit.subject)
-        subject = markdown_text(
-            commit.subject[: match.start()] if match else commit.subject
-        )
         if match:
-            subject += f"([#{match[1]}]({repository_url}/pull/{match[1]}))"
-        if link_commits:
+            pull_request = f"[#{match[1]}]({repository_url}/pull/{match[1]})"
             subject = (
-                f"[{commit.sha[:7]}]({repository_url}/commit/{commit.sha}) {subject}"
+                f"{markdown_text(commit.subject[: match.start()])}({pull_request})"
             )
+        else:
+            subject = markdown_text(commit.subject)
+        if link_commits:
+            commit_link = f"[{commit.sha[:7]}]({repository_url}/commit/{commit.sha})"
+            subject = f"{commit_link} {subject}"
         lines.append(f"- {subject}")
     return "\n".join(lines) + "\n"
 
 
-def status_table(reports: list[ModuleReport]) -> list[tuple[str, str, str, str]]:
-    return [("Module", "Latest release", "Comparison base", "Status")] + [
+def status_text(reports: list[ModuleReport], head: str, warning: str) -> str:
+    """Format the status report for the terminal.
+
+    Args:
+        reports: Reports to show, one per module.
+        head: Commit the reports were created for.
+        warning: Optional warning shown below the table.
+    """
+    rows = [STATUS_HEADER] + [
         (
             report.module,
             report.previous_tag or "—",
@@ -54,6 +80,24 @@ def status_table(reports: list[ModuleReport]) -> list[tuple[str, str, str, str]]
         )
         for report in reports
     ]
+    # Pad every column to its widest value.
+    widths = [max(map(len, column)) for column in zip(*rows, strict=True)]
+    lines = [
+        "  ".join(
+            value.ljust(width) for value, width in zip(row, widths, strict=True)
+        ).rstrip()
+        for row in rows
+    ]
+    lines.extend(["", f"Commits through {head[:7]}."])
+    if warning:
+        lines.append(warning)
+    for report in reports:
+        if report.commits:
+            lines.extend(["", report.module])
+            lines.extend(
+                f"  {commit.sha[:7]} {commit.subject}" for commit in report.commits
+            )
+    return "\n".join(lines)
 
 
 def status_summary(
@@ -62,33 +106,41 @@ def status_summary(
     head: str,
     warning: str,
 ) -> str:
+    """Format the status report as Markdown for a GitHub Actions step summary.
+
+    Commit lists that would exceed the summary size limit are omitted and
+    replaced by a pointer to the step log, which has the full report.
+
+    Args:
+        reports: Reports to show, one per module.
+        repository_url: Web URL of the repository, for the links.
+        head: Commit the reports were created for.
+        warning: Optional warning shown below the table.
+    """
     lines = [
         "## Monorepo release",
         "",
         f"Commits through [{head[:7]}]({repository_url}/commit/{head}).",
         "",
-        "| Module | Latest release | Comparison base | Status |",
+        f"| {' | '.join(STATUS_HEADER)} |",
         "| --- | --- | --- | --- |",
     ]
     for report in reports:
         release = "—"
         if tag := report.previous_tag:
-            release = f"[{markdown_text(tag)}]({repository_url}/releases/tag/{quote(tag, safe='')})"
+            tag_url = f"{repository_url}/releases/tag/{quote(tag, safe='')}"
+            release = f"[{markdown_text(tag)}]({tag_url})"
+        module = markdown_text(report.module)
         comparison = markdown_text(report.comparison_tag or "—")
-        lines.append(
-            f"| {markdown_text(report.module)} | {release} | {comparison} | {report.status} |"
-        )
+        lines.append(f"| {module} | {release} | {comparison} | {report.status} |")
     if warning:
         lines.extend(["", warning])
     summary = "\n".join(lines) + "\n"
-    for report in reports:
-        if not report.commits:
-            continue
-        section = f"\n### {markdown_text(report.module)}\n\n" + commit_list(
-            report.commits, repository_url, link_commits=True
-        )
-        # Keep the Actions summary below its 1 MiB limit. The step log has the full report.
-        if len((summary + section).encode()) > 900_000:
-            return summary + "\nAdditional commits are available in the step log.\n"
+    for report in (report for report in reports if report.commits):
+        commits = commit_list(report.commits, repository_url, link_commits=True)
+        section = f"\n### {markdown_text(report.module)}\n\n{commits}"
+        if len((summary + section).encode()) > SUMMARY_LIMIT_BYTES:
+            summary += "\nAdditional commits are available in the step log.\n"
+            break
         summary += section
     return summary

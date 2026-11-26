@@ -11,36 +11,58 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""Create drafts against a pinned snapshot of the selected GitHub repository."""
+"""Create release drafts from a pinned snapshot of a GitHub repository.
+
+All GitHub access goes through the GitHub CLI, which provides the
+authentication and the default repository selection.
+"""
 
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .releases import (
-    fetch,
-    git,
-    module_report,
-    reachable_tags,
-    read_modules,
-    tag_version,
-)
+from .git import fetch, git, reachable_tags
+from .history import ModuleReport, module_report
+from .modules import read_modules
 from .reporting import commit_list
+from .versions import tag_version
 
 
 @dataclass(frozen=True)
 class Repository:
+    """GitHub repository that receives the release.
+
+    Attributes:
+        name: ``OWNER/REPO``.
+        branch: Default branch, which releases are created from.
+        url: Web URL, such as ``https://github.com/OWNER/REPO``.
+    """
+
     name: str
     branch: str
     url: str
 
     @property
     def host(self) -> str:
+        """GitHub host, such as ``github.com`` or a GitHub Enterprise host."""
         return urlsplit(self.url).netloc
 
 
 def gh(root: Path, *arguments: str, input_text: str | None = None) -> str:
+    """Run a GitHub CLI command in the checkout.
+
+    Args:
+        root: Checkout directory. ``gh`` derives the default repository from it.
+        *arguments: ``gh`` subcommand and its arguments.
+        input_text: Text passed on standard input.
+
+    Returns:
+        Standard output without trailing newlines.
+
+    Raises:
+        subprocess.CalledProcessError: ``gh`` failed. ``stderr`` holds its message.
+    """
     return subprocess.run(
         ["gh", *arguments],
         cwd=root,
@@ -53,7 +75,16 @@ def gh(root: Path, *arguments: str, input_text: str | None = None) -> str:
 
 
 def github_repository(root: Path, repo: str | None = None) -> Repository:
-    # GitHub CLI resolves the default repository from the checkout and its gh settings.
+    """Resolve the target repository.
+
+    Args:
+        root: Checkout directory.
+        repo: ``[HOST/]OWNER/REPO``. Defaults to the repository that
+            ``gh repo view`` selects for the checkout.
+
+    Raises:
+        ValueError: The repository has no default branch or no HTTPS URL.
+    """
     name, branch, url = gh(
         root,
         "repo",
@@ -71,6 +102,7 @@ def github_repository(root: Path, repo: str | None = None) -> Repository:
 
 
 def existing_draft(root: Path, repository: Repository, module: str) -> str | None:
+    """Return the URL of an unpublished draft release of the module, if any."""
     rows = gh(
         root,
         "api",
@@ -81,52 +113,99 @@ def existing_draft(root: Path, repository: Repository, module: str) -> str | Non
         "--jq",
         ".[] | select(.draft) | [.tag_name, .html_url] | @tsv",
     )
-    for row in rows.splitlines():
-        tag, url = row.split("\t")
-        if tag_version(tag, module=module) is not None:
-            return url
-    return None
+    drafts = (row.split("\t") for row in rows.splitlines())
+    return next(
+        (url for tag, url in drafts if tag_version(tag, module=module) is not None),
+        None,
+    )
 
 
-def draft_release(
-    root: Path, module: str, *, repo: str | None = None, dry_run: bool = False
-) -> str:
-    repository = github_repository(root, repo)
+def fetch_default_branch(root: Path, repository: Repository) -> str:
+    """Fetch the default branch and all tags of the repository.
 
+    The local branches and remote-tracking refs stay unchanged. Git
+    authenticates through the GitHub CLI, so no further credential setup is
+    needed.
+
+    Returns:
+        SHA of the fetched default branch commit.
+    """
     fetch(
         root,
         f"{repository.url}.git",
         f"refs/heads/{repository.branch}",
         config=(
+            # The empty value clears configured helpers, so only gh is used.
             "-c",
             "credential.helper=",
             "-c",
             "credential.helper=!gh auth git-credential",
         ),
     )
-    head = git(root, "rev-parse", "--verify", "FETCH_HEAD").strip()
+    return git(root, "rev-parse", "--verify", "FETCH_HEAD")
+
+
+def draft_release(
+    root: Path, module: str, *, repo: str | None = None, dry_run: bool = False
+) -> str:
+    """Create a draft release for a module, unless one already exists.
+
+    The draft is based on the current default branch of the target
+    repository, not on the local checkout.
+
+    Args:
+        root: Checkout directory. Receives the fetched branch and tags.
+        module: Module name from the labeler configuration.
+        repo: ``[HOST/]OWNER/REPO``. Defaults to the ``gh`` selection.
+        dry_run: Describe the draft instead of creating it.
+
+    Returns:
+        Text for the user: the draft URL, the existing draft, the preview, or
+        a note that there is nothing to release.
+
+    Raises:
+        ValueError: The module is unknown or its next tag already exists.
+        subprocess.CalledProcessError: A ``git`` or ``gh`` command failed.
+    """
+    repository = github_repository(root, repo)
+    head = fetch_default_branch(root, repository)
     modules = read_modules(root, head)
     if module not in modules:
-        raise ValueError(
-            f"Unknown module {module!r}. Choose from: {', '.join(modules)}"
-        )
+        choices = ", ".join(modules)
+        raise ValueError(f"Unknown module {module!r}. Choose from: {choices}")
 
+    # A maintainer may have edited the existing draft. Never replace it.
     if url := existing_draft(root, repository, module):
         return f"Existing draft for {module}: {url}"
-    report = module_report(
-        root, head, reachable_tags(root, head), module, modules[module]
-    )
+    else:
+        tags = reachable_tags(root, head)
+        report = module_report(root, head, tags, module, modules[module])
+        return create_draft(root, repository, head, report, dry_run=dry_run)
+
+
+def create_draft(
+    root: Path,
+    repository: Repository,
+    head: str,
+    report: ModuleReport,
+    *,
+    dry_run: bool,
+) -> str:
+    """Create or preview the draft for a module report.
+
+    See ``draft_release`` for the arguments and the result.
+    """
     comparison_base = f"Comparison base: {report.comparison_tag or 'full history'}"
     next_tag = report.next_tag
     if next_tag is None:
-        message = f"No changes to draft for {module}."
+        message = f"No changes to draft for {report.module}."
         return f"{message}\n{comparison_base}" if dry_run else message
-    # An existing tag would cause GitHub to ignore --target.
-    if git(root, "tag", "--list", next_tag).strip():
+    elif git(root, "tag", "--list", next_tag):
+        # GitHub ignores --target if the tag exists, so the draft would point
+        # at an unrelated commit.
         raise ValueError(f"Tag {next_tag} already exists outside the release history")
-
-    notes = commit_list(report.commits, repository.url, link_commits=False)
-    if dry_run:
+    elif dry_run:
+        notes = commit_list(report.commits, repository.url, link_commits=False)
         return (
             f"Repository: {repository.url}\n"
             f"Tag: {next_tag}\n"
@@ -134,21 +213,24 @@ def draft_release(
             f"{comparison_base}\n\n"
             f"{notes.rstrip()}"
         )
-
-    return gh(
-        root,
-        "release",
-        "create",
-        "--repo",
-        f"{repository.host}/{repository.name}",
-        "--draft",
-        "--target",
-        head,
-        "--title",
-        next_tag,
-        "--notes-file",
-        "-",
-        "--",
-        next_tag,
-        input_text=notes,
-    )
+    else:
+        notes = commit_list(report.commits, repository.url, link_commits=False)
+        return gh(
+            root,
+            "release",
+            "create",
+            "--repo",
+            f"{repository.host}/{repository.name}",
+            "--draft",
+            # Pin the exact commit the notes were computed for. The default
+            # branch may move before a maintainer publishes the draft.
+            "--target",
+            head,
+            "--title",
+            next_tag,
+            "--notes-file",
+            "-",
+            "--",
+            next_tag,
+            input_text=notes,
+        )

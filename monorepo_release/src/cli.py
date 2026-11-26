@@ -22,13 +22,24 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import quote
 
+from .git import fetch, git, reachable_tags
 from .github import draft_release
-from .releases import fetch, git, module_report, reachable_tags, read_modules
-from .reporting import status_summary, status_table
+from .history import module_report
+from .modules import read_modules
+from .reporting import status_summary, status_text
 
 
 def show_status(root: Path) -> None:
-    head = git(root, "rev-parse", "--verify", "HEAD").strip()
+    """Print the unreleased changes of every module at the local ``HEAD``.
+
+    In GitHub Actions, the report is also appended to the step summary.
+
+    Args:
+        root: Top-level directory of the checkout.
+    """
+    head = git(root, "rev-parse", "--verify", "HEAD")
+    # Read the configuration before the fetch, so an invalid configuration
+    # fails without network access.
     modules = read_modules(root, head)
     fetch(root)
     tags = reachable_tags(root, head)
@@ -36,25 +47,11 @@ def show_status(root: Path) -> None:
         module_report(root, head, tags, module, paths)
         for module, paths in modules.items()
     ]
-    rows = status_table(reports)
-    widths = [max(map(len, column)) for column in zip(*rows, strict=True)]
-    for row in rows:
-        print(
-            "  ".join(
-                value.ljust(width) for value, width in zip(row, widths, strict=True)
-            ).rstrip()
-        )
 
-    print(f"\nCommits through {head[:7]}.")
     warning = ""
     if git(root, "status", "--porcelain"):
         warning = "Warning: uncommitted and untracked changes are excluded from the comparison."
-        print(warning)
-    for report in reports:
-        if report.commits:
-            print(f"\n{report.module}")
-            for commit in report.commits:
-                print(f"  {commit.sha[:7]} {commit.subject}")
+    print(status_text(reports, head, warning))
 
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     repository = os.environ.get("GITHUB_REPOSITORY")
@@ -66,6 +63,15 @@ def show_status(root: Path) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line.
+
+    Args:
+        argv: Arguments without the program name. Defaults to ``sys.argv``.
+
+    Returns:
+        Exit status: ``0`` on success, ``1`` on a runtime error. Invalid
+        arguments exit with ``2`` through ``argparse``.
+    """
     parser = argparse.ArgumentParser(prog="monorepo-release")
     commands = parser.add_subparsers(dest="command", required=True)
     _ = commands.add_parser("status", help="Show unreleased changes by module.")
@@ -84,7 +90,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
+        # Work on the whole checkout, even when called from a subdirectory.
+        root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel"))
         if args.command == "status":
             show_status(root)
         else:
@@ -97,10 +104,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             )
     except subprocess.CalledProcessError as error:
+        # Show the message of the failed git or gh command, not a traceback.
         detail = cast(str, error.stderr).strip()
         print(f"monorepo-release: {detail or error}", file=sys.stderr)
         return 1
     except (OSError, ValueError) as error:
         print(f"monorepo-release: {error}", file=sys.stderr)
         return 1
-    return 0
+    else:
+        return 0
