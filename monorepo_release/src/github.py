@@ -26,7 +26,7 @@ from .git import fetch, git, reachable_tags
 from .history import ModuleReport, module_report
 from .modules import read_modules
 from .reporting import commit_list
-from .versions import tag_version
+from .versions import is_module_tag
 
 
 @dataclass(frozen=True)
@@ -102,7 +102,11 @@ def github_repository(root: Path, repo: str | None = None) -> Repository:
 
 
 def existing_draft(root: Path, repository: Repository, module: str) -> str | None:
-    """Return the URL of an unpublished draft release of the module, if any."""
+    """Return the URL of an unpublished draft release of the module, if any.
+
+    Any tag of the module counts, so a draft that a maintainer turned into a
+    pre-release, such as ``bazel/v1.3.0-rc.1``, still blocks a new draft.
+    """
     rows = gh(
         root,
         "api",
@@ -115,7 +119,7 @@ def existing_draft(root: Path, repository: Repository, module: str) -> str | Non
     )
     drafts = (row.split("\t") for row in rows.splitlines())
     return next(
-        (url for tag, url in drafts if tag_version(tag, module=module) is not None),
+        (url for tag, url in drafts if is_module_tag(tag, module)),
         None,
     )
 

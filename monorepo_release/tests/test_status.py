@@ -45,7 +45,9 @@ def test_status_compares_with_latest_reachable_module_tag(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # Given: module releases, a higher release on an unmerged branch, a
-    # pre-release, and a repository tag that a module tag overrides
+    # pre-release, a repository tag that a module tag overrides, and a Git
+    # configuration that prints tag lists in columns
+    git(repository, "config", "column.ui", "always")
     git(repository, "tag", "bazel/v0.9.0")
     git(repository, "tag", "bazel/v0.10.0")
     git(repository, "tag", "docs/v1.0.0")

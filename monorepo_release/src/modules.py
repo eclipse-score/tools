@@ -31,6 +31,9 @@ from .versions import INITIAL_VERSION, module_tag
 
 LABELER_PATH = ".github/labeler.yml"
 
+# YAML tag of the `<<` merge key.
+MERGE_TAG = "tag:yaml.org,2002:merge"
+
 # A final dot suffix of one to three characters, such as `.yml`. Labels named
 # after a workflow file, such as `bazel.yml`, use `bazel/` as the tag prefix.
 LABEL_SUFFIX = re.compile(r"\.[^.]{1,3}\Z")
@@ -44,15 +47,19 @@ class LabelerLoader(yaml.SafeLoader):
     """Safe YAML loader that rejects duplicate mapping keys.
 
     PyYAML silently keeps the last duplicate key, which would drop a module
-    definition without notice.
+    definition without notice. Keys merged with ``<<`` may still be
+    overridden, as YAML intends.
     """
 
     @override
     def construct_mapping(
         self, node: MappingNode, deep: bool = False
     ) -> dict[object, object]:
+        # The base class replaces merge keys with the merged entries in place.
+        explicit_keys = [key for key, _ in node.value if key.tag != MERGE_TAG]
         mapping = cast(dict[object, object], super().construct_mapping(node, deep))
-        if len(mapping) != len(node.value):
+        keys = {self.construct_object(key, deep=True) for key in explicit_keys}
+        if len(keys) != len(explicit_keys):
             raise ConstructorError(
                 problem="duplicate mapping key", problem_mark=node.start_mark
             )

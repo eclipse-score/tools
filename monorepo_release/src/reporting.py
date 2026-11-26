@@ -31,8 +31,11 @@ def markdown_text(value: str) -> str:
     """Escape characters that Markdown would render as formatting.
 
     ``@`` is included so that commit subjects do not mention GitHub users.
+    A leading ``#``, ``+``, ``-``, or ``1.`` is escaped as well, because it
+    would turn a list item into a heading or a nested list.
     """
-    return re.sub(r"([\\`*_[\]<>~|@])", r"\\\1", value)
+    escaped = re.sub(r"([\\`*_[\]<>~|@])", r"\\\1", value)
+    return re.sub(r"^([0-9]*)([#+\-.)])", r"\1\\\2", escaped)
 
 
 def commit_list(

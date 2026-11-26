@@ -75,7 +75,8 @@ branch commit and all reachable tags available locally, including local-only
 tags. The draft targets the exact commit SHA used for the notes.
 
 - If a draft already exists for the module, the command prints its link and
-  preserves the maintainer’s edits.
+  preserves the maintainer’s edits. Any tag with the module prefix counts,
+  including a pre-release such as `bazel/v1.3.0-rc.1`.
 - If the module has no relevant changes, the command reports that there is
   nothing to draft.
 - With `--dry-run`, the command previews the repository, proposed tag, target

@@ -92,6 +92,17 @@ def module_tag(module: str, version: Version) -> str:
     return f"{module}/v{major}.{minor}.{patch}"
 
 
+def is_module_tag(tag: str, module: str) -> bool:
+    """Return whether a tag belongs to a module, whatever its version format.
+
+    Unlike ``tag_version``, this also accepts pre-releases and other suffixes,
+    such as ``bazel/v1.3.0-rc.1``. Tags of a nested module, such as
+    ``bazel/tools/v1.0.0`` for ``bazel``, do not belong to it.
+    """
+    version = tag.removeprefix(f"{module}/")
+    return version != tag and "/" not in version
+
+
 def tag_version(tag: str, *, module: str | None = None) -> Version | None:
     """Return the stable version that a tag names.
 

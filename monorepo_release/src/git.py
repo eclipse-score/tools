@@ -82,4 +82,11 @@ def fetch(root: Path, *target: str, config: tuple[str, ...] = ()) -> None:
 
 def reachable_tags(root: Path, revision: str) -> list[str]:
     """Return the names of all tags whose commit is an ancestor of ``revision``."""
-    return git(root, "tag", "--list", "--merged", revision).splitlines()
+    # Plumbing output, unlike `git tag`, ignores `column.ui` and similar settings.
+    return git(
+        root,
+        "for-each-ref",
+        f"--merged={revision}",
+        "--format=%(refname:strip=2)",
+        "refs/tags/",
+    ).splitlines()

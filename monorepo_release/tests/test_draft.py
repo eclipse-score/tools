@@ -175,13 +175,17 @@ def test_draft_creates_release_at_remote_commit(
     assert not git(stale_checkout, "status", "--porcelain")
 
 
+@pytest.mark.parametrize("tag", ["bazel/v1.3.0", "bazel/v1.3.0-rc.1"])
 def test_draft_preserves_existing_draft(
     stale_checkout: Path,
     fake_github: FakeGitHub,
     capsys: pytest.CaptureFixture[str],
+    tag: str,
 ) -> None:
-    # Given: a draft for the module, possibly edited by a maintainer
-    fake_github.drafts.append(("bazel/v1.3.0", DRAFT_URL))
+    # Given: a draft for the module, possibly retagged by a maintainer, and a
+    # draft of a nested module that must not count
+    fake_github.drafts.append(("bazel/tools/v9.0.0", f"{REPOSITORY_URL}/nested"))
+    fake_github.drafts.append((tag, DRAFT_URL))
 
     # When
     exit_code = main(["draft", "bazel"])
