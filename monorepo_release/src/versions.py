@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-"""Parse release tags and derive semantic versions from commit subjects."""
+"""Parse release tags and derive semantic versions from commit messages."""
 
 import re
 from enum import IntEnum
@@ -32,6 +32,10 @@ CONVENTIONAL_HEADER = re.compile(
     r"^(?P<type>[a-z]+)(?:\([^()\r\n]+\))?(?P<breaking>!)?:[ \t]+", re.IGNORECASE
 )
 
+# Conventional Commit footer that marks a breaking change. The token must be
+# uppercase. `BREAKING-CHANGE` is a synonym.
+BREAKING_FOOTER = re.compile(r"^BREAKING[ -]CHANGE:[ \t]", re.MULTILINE)
+
 # Commit types that never require a release on their own.
 MAINTENANCE_TYPES = {"chore", "test", "ci"}
 
@@ -50,14 +54,18 @@ class ReleaseBump(IntEnum):
     MAJOR = 3
 
 
-def release_bump(subject: str) -> ReleaseBump:
-    """Classify a commit subject by the version bump it requires.
+def release_bump(subject: str, body: str) -> ReleaseBump:
+    """Classify a commit message by the version bump it requires.
 
-    Subjects without a Conventional Commit header count as patches, so
-    unconventional changes still appear in a release.
+    A ``!`` in the header or a ``BREAKING CHANGE:`` footer in the body marks
+    a breaking change, whatever the commit type. Subjects without a
+    Conventional Commit header count as patches, so unconventional changes
+    still appear in a release.
     """
     header = CONVENTIONAL_HEADER.match(subject)
-    if header is None:
+    if BREAKING_FOOTER.search(body):
+        return ReleaseBump.MAJOR
+    elif header is None:
         return ReleaseBump.PATCH
     elif header["breaking"]:
         return ReleaseBump.MAJOR

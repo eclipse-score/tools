@@ -334,21 +334,39 @@ def test_draft_aborts_on_conflicting_local_tag(
 
 
 @pytest.mark.parametrize(
-    ("previous_tag", "subject", "expected"),
+    ("previous_tag", "subject", "body", "expected"),
     [
-        (None, "feat!: introduce workflows", "Tag: bazel/v0.0.1"),
-        ("v51.0.0", "feat!: introduce workflows", "Tag: bazel/v0.0.1"),
-        ("bazel/v1.2.3", "chore(deps)!: remove support", "Tag: bazel/v2.0.0"),
-        ("bazel/v1.2.3", "feat: add support", "Tag: bazel/v1.3.0"),
-        ("bazel/v1.2.3", "Adjust workflow triggers", "Tag: bazel/v1.2.4"),
+        (None, "feat!: introduce workflows", "", "Tag: bazel/v0.0.1"),
+        ("v51.0.0", "feat!: introduce workflows", "", "Tag: bazel/v0.0.1"),
+        ("bazel/v1.2.3", "chore(deps)!: remove support", "", "Tag: bazel/v2.0.0"),
+        (
+            "bazel/v1.2.3",
+            "feat: drop option",
+            "Details.\n\nBREAKING CHANGE: --x is gone",
+            "Tag: bazel/v2.0.0",
+        ),
         (
             "bazel/v1.2.3",
             "chore(deps): update dependencies",
+            "BREAKING-CHANGE: needs Bazel 8",
+            "Tag: bazel/v2.0.0",
+        ),
+        (
+            "bazel/v1.2.3",
+            "feat: add support",
+            "Mentions a BREAKING CHANGE: inline, not as a footer",
+            "Tag: bazel/v1.3.0",
+        ),
+        ("bazel/v1.2.3", "Adjust workflow triggers", "", "Tag: bazel/v1.2.4"),
+        (
+            "bazel/v1.2.3",
+            "chore(deps): update dependencies",
+            "",
             "No changes to draft for bazel.",
         ),
     ],
 )
-def test_draft_derives_version_from_commit_subjects(
+def test_draft_derives_version_from_commit_messages(
     github_remote: Path,
     tmp_path: Path,
     fake_github: FakeGitHub,
@@ -356,12 +374,15 @@ def test_draft_derives_version_from_commit_subjects(
     capsys: pytest.CaptureFixture[str],
     previous_tag: str | None,
     subject: str,
+    body: str,
     expected: str,
 ) -> None:
     # Given: one module change after the previous release, if any
     if previous_tag:
         git(github_remote, "tag", previous_tag)
-    _ = commit(github_remote, subject, {".github/workflows/bazel.yml": "change"})
+    _ = commit(
+        github_remote, subject, {".github/workflows/bazel.yml": "change"}, body=body
+    )
     checkout = clone(github_remote, tmp_path / "checkout")
     monkeypatch.chdir(checkout)
 

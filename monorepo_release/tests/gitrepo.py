@@ -31,14 +31,16 @@ docs:
 """
 
 
-def commit(root: Path, subject: str, files: dict[str, str] | None = None) -> str:
+def commit(
+    root: Path, subject: str, files: dict[str, str] | None = None, *, body: str = ""
+) -> str:
     """Write ``files``, commit all changes, and return the commit SHA."""
     for name, contents in (files or {}).items():
         file = root / name
         file.parent.mkdir(parents=True, exist_ok=True)
         _ = file.write_text(contents, encoding="utf-8")
     git(root, "add", "-A")
-    git(root, "commit", "--quiet", "-m", subject)
+    git(root, "commit", "--quiet", "-m", subject, *(["-m", body] if body else []))
     return git(root, "rev-parse", "HEAD")
 
 

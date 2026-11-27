@@ -106,9 +106,9 @@ the resulting commits and skips merge commits.
 For existing releases, the largest applicable bump among the selected commits
 determines the next version.
 
-| Commit subject | Release effect |
+| Commit message | Release effect |
 | --- | --- |
-| Conventional Commit header with `!`, such as `chore(deps)!: remove support` | Major bump |
+| Conventional Commit header with `!`, such as `chore(deps)!: remove support`, or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer in the body | Major bump |
 | `feat:` or a scoped feature header | Minor bump |
 | `chore:`, `test:`, or `ci:`, including scoped forms | Excluded as maintenance |
 | Other matching commits, including fixes and performance changes | Patch bump |

@@ -35,11 +35,12 @@ class Commit:
 
     sha: str
     subject: str
+    body: str
 
     @property
     def bump(self) -> ReleaseBump:
         """Version bump that this commit requires."""
-        return release_bump(self.subject)
+        return release_bump(self.subject, self.body)
 
 
 @dataclass(frozen=True)
@@ -138,8 +139,9 @@ def matching_commits(
         root,
         "log",
         "-z",
-        # Each commit starts with an empty field, followed by SHA and subject.
-        "--format=%x00%H%x00%s",
+        # Each commit starts with an empty field, followed by SHA, subject,
+        # and body. Bodies may contain newlines, but never NUL.
+        "--format=%x00%H%x00%s%x00%b",
         "--name-only",
         # Squash-merged pull requests are the unit of change. Merge commits
         # would duplicate the commits they merge.
@@ -157,12 +159,12 @@ def matching_commits(
         *(f":(glob){path}" for path in paths),
     )
     commits: list[Commit] = []
-    # Fields after the leading separator: SHA, subject, the changed files,
-    # then an empty field before the next commit. Git separates the subject
-    # from the first file name with a newline.
+    # Fields after the leading separator: SHA, subject, body, the changed
+    # files, then an empty field before the next commit. Git separates the
+    # body from the first file name with a newline.
     fields = iter(history.split("\0")[1:])
     for sha in fields:
-        commit = Commit(sha, next(fields))
+        commit = Commit(sha, subject=next(fields), body=next(fields))
         path = next(fields).removeprefix("\n")
         matched = False
         while path:
