@@ -32,9 +32,10 @@ def markdown_text(value: str) -> str:
 
     ``@`` is included so that commit subjects do not mention GitHub users.
     A leading ``#``, ``+``, ``-``, or ``1.`` is escaped as well, because it
-    would turn a list item into a heading or a nested list.
+    would turn a list item into a heading or a nested list. Leading
+    whitespace is removed, because it could start a code block.
     """
-    escaped = re.sub(r"([\\`*_[\]<>~|@])", r"\\\1", value)
+    escaped = re.sub(r"([\\`*_[\]<>~|@])", r"\\\1", value.lstrip())
     return re.sub(r"^([0-9]*)([#+\-.)])", r"\1\\\2", escaped)
 
 

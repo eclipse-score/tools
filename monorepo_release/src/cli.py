@@ -41,7 +41,7 @@ def show_status(root: Path) -> None:
     # Read the configuration before the fetch, so an invalid configuration
     # fails without network access.
     modules = read_modules(root, head)
-    fetch(root)
+    fetch(root, revision=head)
     tags = reachable_tags(root, head)
     reports = [
         module_report(root, head, tags, module, paths)

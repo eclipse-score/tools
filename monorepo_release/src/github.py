@@ -138,6 +138,7 @@ def fetch_default_branch(root: Path, repository: Repository) -> str:
         root,
         f"{repository.url}.git",
         f"refs/heads/{repository.branch}",
+        revision="FETCH_HEAD",
         config=(
             # The empty value clears configured helpers, so only gh is used.
             "-c",

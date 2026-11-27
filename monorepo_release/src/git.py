@@ -47,7 +47,24 @@ def is_shallow(root: Path) -> bool:
     return git(root, "rev-parse", "--is-shallow-repository") == "true"
 
 
-def fetch(root: Path, *target: str, config: tuple[str, ...] = ()) -> None:
+def has_full_history(root: Path, revision: str) -> bool:
+    """Return whether every ancestor of ``revision`` is available locally.
+
+    A shallow checkout can still hold the full history of one revision. For
+    example, a shallow fork checkout stays shallow when the fetched upstream
+    repository lacks the fork's boundary commit.
+    """
+    if not is_shallow(root):
+        return True
+    # Each entry of the shallow file is a commit whose parents are missing.
+    shallow_file = root / git(root, "rev-parse", "--git-path", "shallow")
+    boundaries = set(shallow_file.read_text(encoding="utf-8").split())
+    return boundaries.isdisjoint(git(root, "rev-list", revision).splitlines())
+
+
+def fetch(
+    root: Path, *target: str, revision: str, config: tuple[str, ...] = ()
+) -> None:
     """Fetch all tags and, for a shallow checkout, the full history.
 
     Release comparisons need every tag and every commit since the last
@@ -57,11 +74,14 @@ def fetch(root: Path, *target: str, config: tuple[str, ...] = ()) -> None:
         root: Repository directory.
         *target: Optional remote URL and refspecs. Without them, Git uses the
             remote that the current branch tracks.
+        revision: Revision whose full history the comparison needs, such as
+            ``HEAD`` or, after fetching an explicit target, ``FETCH_HEAD``.
         config: Extra ``-c NAME=VALUE`` options, placed before ``fetch``.
 
     Raises:
         subprocess.CalledProcessError: The fetch failed.
-        ValueError: The checkout is still shallow after the fetch.
+        ValueError: The history of ``revision`` is still incomplete after
+            the fetch.
     """
     shallow = is_shallow(root)
     git(
@@ -76,7 +96,7 @@ def fetch(root: Path, *target: str, config: tuple[str, ...] = ()) -> None:
         *(("--unshallow",) if shallow else ()),
         *target,
     )
-    if shallow and is_shallow(root):
+    if not has_full_history(root, revision):
         raise ValueError("Fetch the full Git history before comparing releases.")
 
 

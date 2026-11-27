@@ -181,7 +181,8 @@ def has_matching_files(root: Path, revision: str, matcher: re.Pattern[str]) -> b
 
 def paths_regex(paths: list[str]) -> re.Pattern[str]:
     """Compile path patterns into one regular expression for whole file paths."""
-    # DOTALL lets `*` match newlines, which Git permits in file names.
+    # DOTALL lets a trailing `**` match newlines, which Git permits in file
+    # names. `[^/]` for `*` matches them anyway.
     return re.compile("|".join(path_regex(path) for path in paths), re.DOTALL)
 
 

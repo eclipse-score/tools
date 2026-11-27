@@ -306,3 +306,38 @@ bazel:
     # Then
     assert exit_code == 1
     assert "duplicate mapping key" in capsys.readouterr().err
+
+
+def test_status_accepts_overridden_merge_keys(
+    repository: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Given: a merged rule that overrides its own merge key and is reused by
+    # an alias after the first merge resolved it
+    git(repository, "tag", "v1.0.0")
+    labeler = """\
+bazel.yml:
+  - changed-files:
+      - <<: &workflow
+          <<: {any-glob-to-any-file: "unused/**"}
+          any-glob-to-any-file: .github/workflows/bazel.yml
+docs:
+  - changed-files:
+      - *workflow
+"""
+    _ = commit(
+        repository,
+        "fix: share workflow paths",
+        {".github/labeler.yml": labeler, ".github/workflows/bazel.yml": "shared"},
+    )
+    monkeypatch.chdir(repository)
+
+    # When
+    exit_code = main(["status"])
+
+    # Then
+    assert exit_code == 0
+    output = capsys.readouterr().out
+    assert listed_subjects(output, "bazel") == ["fix: share workflow paths"]
+    assert listed_subjects(output, "docs") == ["fix: share workflow paths"]

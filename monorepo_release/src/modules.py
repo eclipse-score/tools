@@ -24,7 +24,7 @@ from typing import cast, override
 
 import yaml
 from yaml.constructor import ConstructorError
-from yaml.nodes import MappingNode
+from yaml.nodes import MappingNode, Node
 
 from .git import git
 from .versions import INITIAL_VERSION, module_tag
@@ -51,13 +51,29 @@ class LabelerLoader(yaml.SafeLoader):
     overridden, as YAML intends.
     """
 
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        # Keys written in each mapping, recorded before merge keys are resolved.
+        self._explicit_keys: dict[MappingNode, list[Node]] = {}
+
+    @override
+    def flatten_mapping(self, node: MappingNode) -> None:
+        # The base class replaces merge keys with the merged entries in place,
+        # also in mappings merged into another mapping before their own
+        # construction. Only the first call sees the keys as written.
+        if node not in self._explicit_keys:
+            self._explicit_keys[node] = [
+                key for key, _ in node.value if key.tag != MERGE_TAG
+            ]
+        super().flatten_mapping(node)
+
     @override
     def construct_mapping(
         self, node: MappingNode, deep: bool = False
     ) -> dict[object, object]:
-        # The base class replaces merge keys with the merged entries in place.
-        explicit_keys = [key for key, _ in node.value if key.tag != MERGE_TAG]
+        # Resolves merge keys through `flatten_mapping`.
         mapping = cast(dict[object, object], super().construct_mapping(node, deep))
+        explicit_keys = self._explicit_keys[node]
         keys = {self.construct_object(key, deep=True) for key in explicit_keys}
         if len(keys) != len(explicit_keys):
             raise ConstructorError(

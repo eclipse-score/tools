@@ -134,6 +134,38 @@ def test_draft_dry_run_previews_remote_default_branch(
     assert git(checkout, "rev-parse", "--is-shallow-repository") == "false"
 
 
+def test_draft_accepts_shallow_fork_checkout(
+    github_remote: Path,
+    tmp_path: Path,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Given: a shallow checkout of a fork commit that the target lacks
+    git(github_remote, "tag", "bazel/v1.2.0")
+    remote_head = commit(
+        github_remote,
+        "feat: add setup flag (#27)",
+        {".github/actions/_setup-bazel/action.yml": "new action"},
+    )
+    fork = clone(github_remote, tmp_path / "fork")
+    git(fork, "config", "user.name", "Fork tests")
+    git(fork, "config", "user.email", "fork-tests@example.test")
+    _ = commit(fork, "fix: fork-only change", {"docs/index.md": "fork"})
+    checkout = clone(fork, tmp_path / "checkout", "--no-tags", "--depth=1")
+    monkeypatch.chdir(checkout)
+
+    # When
+    exit_code = main(["draft", "bazel", "--repo", "example/monorepo", "--dry-run"])
+
+    # Then: the target history is complete, although the checkout stays shallow
+    assert exit_code == 0
+    output = capsys.readouterr().out
+    assert f"Target: main @ {remote_head}" in output.splitlines()
+    assert "Tag: bazel/v1.3.0" in output.splitlines()
+    assert git(checkout, "rev-parse", "--is-shallow-repository") == "true"
+
+
 def test_draft_creates_release_at_remote_commit(
     github_remote: Path,
     stale_checkout: Path,
@@ -339,3 +371,28 @@ def test_draft_derives_version_from_commit_subjects(
     # Then
     assert exit_code == 0
     assert expected in capsys.readouterr().out.splitlines()
+
+
+def test_draft_notes_escape_markdown(
+    github_remote: Path,
+    tmp_path: Path,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Given: subjects that Markdown would render as a nested list, a code
+    # block, a heading, or a mention
+    git(github_remote, "tag", "bazel/v1.2.0")
+    for index, subject in enumerate(["   - indented", "# heading", "1. ping @user"]):
+        _ = commit(github_remote, subject, {".github/workflows/bazel.yml": str(index)})
+    checkout = clone(github_remote, tmp_path / "checkout")
+    monkeypatch.chdir(checkout)
+
+    # When
+    exit_code = main(["draft", "bazel", "--dry-run"])
+
+    # Then
+    assert exit_code == 0
+    assert capsys.readouterr().out.endswith(
+        "\n- 1\\. ping \\@user\n- \\# heading\n- \\- indented\n"
+    )
