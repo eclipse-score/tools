@@ -76,7 +76,8 @@ tags. The draft targets the exact commit SHA used for the notes.
 
 - If a draft already exists for the module, the command prints its link and
   preserves the maintainer’s edits. Any tag with the module prefix counts,
-  including a pre-release such as `bazel/v1.3.0-rc.1`.
+  including a pre-release such as `bazel/v1.3.0-rc.1`. GitHub shows drafts
+  only to users with write access, so without it this check finds nothing.
 - If the module has no relevant changes, the command reports that there is
   nothing to draft.
 - With `--dry-run`, the command previews the repository, proposed tag, target

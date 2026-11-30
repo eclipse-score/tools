@@ -23,8 +23,9 @@ the release notes.
 - Git and `uv`. The tool requires Python 3.12 or newer.
 - A repository with at least one module defined in a committed
   `.github/labeler.yml`. [Configuration reference](docs/reference.md#module-configuration)
-- An authenticated GitHub CLI (`gh`) for `draft`, including dry runs. Creating
-  a draft requires write access to the target repository.
+- An authenticated GitHub CLI (`gh`) for `draft`, including dry runs. Write
+  access to the target repository is required to create a draft and to see
+  existing drafts, also for dry runs.
 
 ## Review pending changes
 
