@@ -114,7 +114,9 @@ determines the next version.
 | Other matching commits, including fixes and performance changes | Patch bump |
 
 The release notes list the selected commit subjects. A trailing PR reference
-such as `(#123)` links to the pull request.
+such as `(#123)` links to the pull request. `@` mentions in subjects do not
+notify users. If the list exceeds GitHub's size limit for release notes, the
+remaining commits are omitted.
 
 ## Exit status
 

@@ -24,18 +24,23 @@ PR_REFERENCE = re.compile(r"\(#([1-9][0-9]*)\)$")
 # GitHub rejects step summaries above 1 MiB. Leave room for other steps.
 SUMMARY_LIMIT_BYTES = 900_000
 
+# GitHub rejects release bodies above 125,000 characters.
+NOTES_LIMIT_CHARS = 120_000
+
 STATUS_HEADER = ("Module", "Latest release", "Comparison base", "Status")
 
 
 def markdown_text(value: str) -> str:
     """Escape characters that Markdown would render as formatting.
 
-    ``@`` is included so that commit subjects do not mention GitHub users.
-    A leading ``#``, ``+``, ``-``, or ``1.`` is escaped as well, because it
+    A zero-width space follows every ``@``, so that commit subjects do not
+    mention GitHub users. A backslash escape would not prevent that. A
+    leading ``#``, ``+``, ``-``, or ``1.`` is escaped as well, because it
     would turn a list item into a heading or a nested list. Leading
     whitespace is removed, because it could start a code block.
     """
-    escaped = re.sub(r"([\\`*_[\]<>~|@])", r"\\\1", value.lstrip())
+    escaped = re.sub(r"([\\`*_[\]<>~|])", r"\\\1", value.lstrip())
+    escaped = escaped.replace("@", "@\u200b")
     return re.sub(r"^([0-9]*)([#+\-.)])", r"\1\\\2", escaped)
 
 
@@ -65,6 +70,24 @@ def commit_list(
             subject = f"{commit_link} {subject}"
         lines.append(f"- {subject}")
     return "\n".join(lines) + "\n"
+
+
+def release_notes(commits: list[Commit], repository_url: str) -> str:
+    """Format the commits of a release as Markdown release notes.
+
+    Commits beyond GitHub's size limit for release bodies are omitted.
+
+    Args:
+        commits: Commits to list, in the given order.
+        repository_url: Web URL of the repository, for the links.
+    """
+    notes = commit_list(commits, repository_url, link_commits=False)
+    if len(notes) <= NOTES_LIMIT_CHARS:
+        return notes
+    else:
+        # Cut after the last complete list item that fits.
+        kept = notes[: notes.rfind("\n", 0, NOTES_LIMIT_CHARS) + 1]
+        return f"{kept}\nFurther commits are omitted because of GitHub's size limit.\n"
 
 
 def status_text(reports: list[ModuleReport], head: str, warning: str) -> str:

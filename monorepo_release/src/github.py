@@ -25,7 +25,7 @@ from urllib.parse import urlsplit
 from .git import fetch, git, reachable_tags
 from .history import ModuleReport, module_report
 from .modules import read_modules
-from .reporting import commit_list
+from .reporting import release_notes
 from .versions import is_module_tag
 
 
@@ -210,7 +210,7 @@ def create_draft(
         # at an unrelated commit.
         raise ValueError(f"Tag {next_tag} already exists outside the release history")
     elif dry_run:
-        notes = commit_list(report.commits, repository.url, link_commits=False)
+        notes = release_notes(report.commits, repository.url)
         return (
             f"Repository: {repository.url}\n"
             f"Tag: {next_tag}\n"
@@ -219,7 +219,7 @@ def create_draft(
             f"{notes.rstrip()}"
         )
     else:
-        notes = commit_list(report.commits, repository.url, link_commits=False)
+        notes = release_notes(report.commits, repository.url)
         return gh(
             root,
             "release",

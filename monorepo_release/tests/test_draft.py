@@ -22,7 +22,7 @@ from urllib.parse import quote
 
 import pytest
 
-from monorepo_release.src import github
+from monorepo_release.src import github, reporting
 from monorepo_release.src.cli import main
 from monorepo_release.src.git import git
 from monorepo_release.tests.gitrepo import REPOSITORY_URL, clone, commit
@@ -415,5 +415,35 @@ def test_draft_notes_escape_markdown(
     # Then
     assert exit_code == 0
     assert capsys.readouterr().out.endswith(
-        "\n- 1\\. ping \\@user\n- \\# heading\n- \\- indented\n"
+        "\n- 1\\. ping @\u200buser\n- \\# heading\n- \\- indented\n"
+    )
+
+
+def test_draft_notes_omit_commits_beyond_size_limit(
+    github_remote: Path,
+    tmp_path: Path,
+    fake_github: FakeGitHub,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Given: more module changes than fit into the release notes
+    git(github_remote, "tag", "bazel/v1.2.0")
+    for index in range(3):
+        _ = commit(
+            github_remote,
+            f"fix: change {index}",
+            {".github/workflows/bazel.yml": str(index)},
+        )
+    checkout = clone(github_remote, tmp_path / "checkout")
+    monkeypatch.chdir(checkout)
+    monkeypatch.setattr(reporting, "NOTES_LIMIT_CHARS", 40)
+
+    # When
+    exit_code = main(["draft", "bazel", "--dry-run"])
+
+    # Then: only complete items that fit are listed
+    assert exit_code == 0
+    assert capsys.readouterr().out.endswith(
+        "\n- fix: change 2\n- fix: change 1\n\n"
+        "Further commits are omitted because of GitHub's size limit.\n"
     )
