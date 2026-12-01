@@ -4,6 +4,8 @@
 
 bazel-*
 MODULE.bazel.lock
+# CI builds this workspace with --lockfile_mode=error.
+!/score_pytest/tests/integration_tests/MODULE.bazel.lock
 external
 .vscode/
 

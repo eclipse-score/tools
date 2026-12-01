@@ -14,28 +14,30 @@
 on:
   pull_request:
     types: [opened, reopened, synchronize]
+  # bazel.yml saves its caches only from the default branch.
+  push:
+    branches:
+      - main
 jobs:
+  score_pytest_integration_tests:
+    permissions:
+      contents: read
+      # Allows bazel.yml to prune replaced cache generations once it supports this.
+      actions: write
+    uses: eclipse-score/cicd-workflows/.github/workflows/bazel.yml@00b5acc27d2d569526998a8d90a65c9b47cc6b6d # bazel/v0.2.0
+    with:
+      working-directory: score_pytest/tests/integration_tests
+      test-targets: //...
+      cache-key: score_pytest_integration_tests
   tests:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      actions: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.0
-      - uses: castler/setup-bazel@cache-optimized
-        with:
-          bazelisk-cache: true
-          disk-cache: integration_tests
-          repository-cache: true
-          cache-optimized: true
-          cache-save: ${{ github.ref == 'refs/heads/main' }}
       - name: ⚙️ Setup uv
         uses: astral-sh/setup-uv@v7
-      - name: Run score_pytest integration tests
-        run: |
-          cd score_pytest/tests/integration_tests
-          bazel test //...
       - name: Run Python tests
         run: uv run --locked pytest --ignore-glob='bazel-*'
       - name: Run Ruff quality checks
