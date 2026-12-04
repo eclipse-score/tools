@@ -45,7 +45,7 @@ def codeql_analysis(
     """Defines `bazel run`-able CodeQL analysis of `targets`.
 
     The run traces `bazel build <targets>` in the calling workspace (no caches,
-    so every compile and link action is seen by CodeQL), analyses the database
+    so CodeQL sees every action of a traceable compiler), analyses the database
     with a pre-compiled codeql-coding-standards pack and writes
     `<output-prefix>.sarif` plus the coding standards' compliance reports
     (`analysis_reports/<output-prefix>/`).
@@ -53,8 +53,9 @@ def codeql_analysis(
     Args:
         name: Name of the runnable target.
         targets: Bazel target patterns to build and analyse.
-        build_configs: Bazel `--config` values of the traced build, e.g. a config
-            selecting a toolchain whose compiler CodeQL can trace.
+        build_configs: Bazel `--config` values of the traced build: the toolchain
+            that builds the product and what CodeQL needs to trace it (see
+            "Compilers" in the README).
         bazel_args: Further flags for the traced build.
         exclude_testonly: Build only the C/C++ (`cc_*`) targets of `targets` that are not
             `testonly` (tests, mocks, test helpers), resolved with `bazel query`.
