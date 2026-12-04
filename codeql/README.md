@@ -53,6 +53,11 @@ codeql_analysis(
     # Bazel configs of the traced build: the toolchain that builds the product
     # and what CodeQL needs to trace it (see "Compilers").
     build_configs = ["codeql"],
+    # Bazel's default linux-sandbox gives each action a private /tmp, where the
+    # database is created by default: no compilation reaches it and the run
+    # succeeds without findings (#92). Alternatively, pass a --database outside
+    # /tmp.
+    bazel_args = ["--spawn_strategy=processwrapper-sandbox"],
     coding_standards_config = "quality/coding-standards.yml",
 )
 ```
