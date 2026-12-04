@@ -29,6 +29,29 @@ jobs:
       working-directory: score_pytest/tests/integration_tests
       test-targets: //...
       cache-key: score_pytest_integration_tests
+  codeql_e2e:
+    # A real traced Bazel build and CodeQL analysis of codeql/tests/e2e/sample.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Allows setup-bazel-cache to prune replaced cache generations.
+      actions: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.0
+      - name: ⚙️ Setup uv
+        uses: astral-sh/setup-uv@v7
+      - name: Setup Bazel caches
+        # Keeps the downloaded and extracted CodeQL bundle and packs between
+        # runs. The traced build bypasses the disk cache, so it is not saved.
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+        with:
+          disk-cache-key: codeql_e2e
+          disk-cache-save: false
+          working-directory: codeql/tests/e2e
+      - name: Run the CodeQL end-to-end test
+        run: uv run --locked pytest codeql/tests/e2e/test_e2e.py
   tests:
     runs-on: ubuntu-24.04
     permissions:
