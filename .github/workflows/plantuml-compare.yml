@@ -43,7 +43,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends graphviz
-      # Builds the current head of the PlantUML branch on every run.
+      # Downloads the current PlantUML nightly on every run.
       - name: Render and compare the diagrams
         run: uv run plantuml_compare/compare.py --out "$RUNNER_TEMP/plantuml-compare"
       - name: Assemble the site

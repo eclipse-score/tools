@@ -18,11 +18,13 @@
 """Render the PlantUML diagrams of all SCORE repositories with several layout
 engines and compare the results.
 
-Two runs:
+Two runs, each with three columns:
 
-* ``ortho``: diagrams that ask for ``linetype ortho``, rendered with Graphviz
-  and with Smetana's orthogonal routing.
-* ``other``: all other diagrams, rendered with Graphviz and with Smetana.
+* ``ortho``: diagrams that ask for ``linetype ortho``. Graphviz, Smetana's
+  orthogonal routing from the PlantUML nightly, and Smetana from the last
+  release.
+* ``other``: all other diagrams. Graphviz, Smetana from the PlantUML nightly,
+  and Smetana from the last release.
 
 See README.md for the meaning of the reported numbers.
 """
@@ -44,26 +46,69 @@ import statistics
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+import urllib.request
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 TOOLS_ROOT = Path(__file__).resolve().parent.parent
 PLANTUML_REPOSITORY = "https://github.com/plantuml/plantuml"
-PLANTUML_BRANCH = "smetana-orthogonal-routing"
+# The release to hold the nightly against. It predates Smetana's orthogonal
+# routing, so its Smetana column shows what users get today.
+PLANTUML_RELEASE = "1.2026.10"
+JAR_URLS = {
+    "nightly": f"{PLANTUML_REPOSITORY}/releases/download/snapshot/plantuml-SNAPSHOT.jar",
+    "release": f"{PLANTUML_REPOSITORY}/releases/download/v{PLANTUML_RELEASE}"
+    f"/plantuml-{PLANTUML_RELEASE}.jar",
+}
 DIAGRAM_SUFFIXES = {".puml", ".plantuml", ".iuml", ".pu"}
 SKIPPED_DIRECTORIES = {".git", "node_modules", "_build", ".venv"}
 
+
+@dataclass(frozen=True)
+class Variant:
+    """One column: a PlantUML jar and the options that choose the engine."""
+
+    jar: str  # a key of JAR_URLS
+    flags: list[str]
+    title: str
+    hint: str
+    # Whether the engine honours linetype ortho. Bends only count for those.
+    orthogonal: bool
+
+
 BASELINE = "graphviz"
-VARIANTS: dict[str, list[str]] = {
-    "graphviz": [],
-    "smetana": ["-Playout=smetana"],
-    "smetana-ortho": ["-Playout=smetana", "-Psmetana_ortho=true"],
+VARIANTS: dict[str, Variant] = {
+    "graphviz": Variant(
+        "nightly", [], "Graphviz", "PlantUML's default, an external tool", True
+    ),
+    "smetana": Variant(
+        "nightly",
+        ["-Playout=smetana"],
+        "Smetana",
+        "built into PlantUML, nightly",
+        False,
+    ),
+    "smetana-ortho": Variant(
+        "nightly",
+        ["-Playout=smetana", "-Psmetana_ortho=true"],
+        "Smetana, orthogonal routing",
+        "built into PlantUML, nightly",
+        True,
+    ),
+    "smetana-release": Variant(
+        "release",
+        ["-Playout=smetana"],
+        f"Smetana {PLANTUML_RELEASE}",
+        "the last release, without orthogonal routing",
+        False,
+    ),
 }
+# Graphviz first, as the baseline, then the nightly engine the run is about.
 RUNS: dict[str, list[str]] = {
-    "ortho": ["graphviz", "smetana-ortho"],
-    "other": ["graphviz", "smetana"],
+    "ortho": ["graphviz", "smetana-ortho", "smetana-release"],
+    "other": ["graphviz", "smetana", "smetana-release"],
 }
 RUN_TITLES = {"ortho": "Orthogonal lines", "other": "Other diagrams"}
 RUN_HINTS = {
@@ -77,18 +122,17 @@ INCLUDE = re.compile(r"^\s*!include(?:_once|_many|sub)?\s+(\S+)", re.MULTILINE)
 DIAGRAM = re.compile(
     r"^\s*@start[^\n]*\n(?:\s*(?:'[^\n]*)?\n)*\s*(?!@end|'|\s)\S", re.MULTILINE
 )
+VERSION = re.compile(r"PlantUML version (\S+)(?: / ([0-9a-f]{7,40}))?")
 
 
 # --------------------------------------------------------------------------
-# Preparation: repository cache and PlantUML jar
+# Preparation: repository cache and PlantUML jars
 # --------------------------------------------------------------------------
 
 
-def run(
-    command: list[str], cwd: Path | None = None, env: dict[str, str] | None = None
-) -> None:
+def run(command: list[str]) -> None:
     print("+", " ".join(command), flush=True)
-    subprocess.run(command, check=True, cwd=cwd, env=env)
+    subprocess.run(command, check=True)
 
 
 def sync_cache(org: str) -> None:
@@ -105,66 +149,40 @@ def sync_cache(org: str) -> None:
     )
 
 
-def build_jar(out: Path, jdk: Path | None) -> tuple[Path, str]:
-    """Clone or update the PlantUML branch and build its jar."""
-    source = out / "plantuml-src"
-    if (source / ".git").is_dir():
-        run(
-            [
-                "git",
-                "-C",
-                str(source),
-                "fetch",
-                "--depth",
-                "1",
-                "origin",
-                PLANTUML_BRANCH,
-            ]
-        )
-        run(["git", "-C", str(source), "checkout", "--detach", "FETCH_HEAD"])
-    else:
-        run(
-            [
-                "git",
-                "clone",
-                "--depth",
-                "1",
-                "--branch",
-                PLANTUML_BRANCH,
-                PLANTUML_REPOSITORY,
-                str(source),
-            ]
-        )
-    command = ["./gradlew", "jar"]
-    environment = dict(os.environ)
-    if jdk is not None:
-        environment["JAVA_HOME"] = str(jdk)
-        command.append(f"-Porg.gradle.java.installations.paths={jdk}")
-    run(command, cwd=source, env=environment)
-    return find_jar(source), jar_commit(source)
+def fetch_jar(out: Path, name: str, refresh: bool) -> Path:
+    """Download a PlantUML jar unless it is there and need not be refreshed."""
+    jar = out / "jars" / f"plantuml-{name}.jar"
+    if jar.is_file() and not refresh:
+        return jar
+    jar.parent.mkdir(parents=True, exist_ok=True)
+    partial = jar.with_suffix(".part")
+    print("+ download", JAR_URLS[name], flush=True)
+    urllib.request.urlretrieve(JAR_URLS[name], partial)
+    partial.replace(jar)
+    return jar
 
 
-def find_jar(source: Path) -> Path:
-    jars = [
-        jar
-        for jar in (source / "build" / "libs").glob("plantuml-*.jar")
-        if not jar.stem.endswith(("-sources", "-javadoc"))
-    ]
-    if not jars:
-        sys.exit(
-            f"No PlantUML jar in {source / 'build' / 'libs'}. Run without --skip-build."
-        )
-    return max(jars, key=lambda jar: jar.stat().st_mtime)
+@dataclass
+class Jar:
+    path: Path
+    version: str
+    commit: str | None
+
+    def label(self) -> str:
+        return f"{self.version} / {self.commit}" if self.commit else self.version
 
 
-def jar_commit(source: Path) -> str:
+def describe_jar(java: str, path: Path) -> Jar:
     result = subprocess.run(
-        ["git", "-C", str(source), "log", "-1", "--format=%h %s"],
+        [java, "-Djava.awt.headless=true", "-jar", str(path), "-version"],
         capture_output=True,
         text=True,
         check=False,
     )
-    return result.stdout.strip() or "unknown"
+    found = VERSION.search(result.stdout + result.stderr)
+    if found is None:
+        sys.exit(f"{path} does not tell its PlantUML version.")
+    return Jar(path, found.group(1), found.group(2))
 
 
 # --------------------------------------------------------------------------
@@ -691,7 +709,12 @@ def process(job: tuple[Path, Path, str, argparse.Namespace, Path, str]) -> Resul
         rendered = Render(**json.loads(record.read_text()))
     else:
         rendered = render(
-            java, options.jar, source, target, VARIANTS[variant], options.timeout
+            java,
+            options.jars[VARIANTS[variant].jar].path,
+            source,
+            target,
+            VARIANTS[variant].flags,
+            options.timeout,
         )
         record.write_text(json.dumps(asdict(rendered)))
     result = Result(
@@ -732,9 +755,19 @@ class Report:
     variants: list[str]
     # The compared diagrams, by repository and path, the most conspicuous first.
     ranked: list[tuple[tuple[str, str], dict[str, Result]]]
-    # What both pictures of a diagram have in common, where both exist.
-    alike: dict[tuple[str, str], Alike]
+    # What the picture of each other variant has in common with the Graphviz
+    # one, by diagram and variant, where both exist.
+    alike: dict[tuple[str, str], dict[str, Alike]]
     run_directory: Path
+
+    @property
+    def primary(self) -> str:
+        """The nightly engine the run is about."""
+        return self.variants[1]
+
+    @property
+    def others(self) -> list[str]:
+        return self.variants[1:]
 
 
 def is_trivial(result: Result) -> bool:
@@ -802,21 +835,23 @@ def execute(
         "trivial": trivial,
     }
     ranked = sorted(
-        compared.items(), key=lambda item: (-attention(item[1], variants), item[0])
+        compared.items(), key=lambda item: (-attention(item[1], variants[1]), item[0])
     )
     (run_directory / "summary.md").write_text(
         summary(name, variants, ranked, counts, options)
     )
     print(f"[{name}] {len(compared)} diagrams compared", flush=True)
     alike = {
-        key: compare(
-            *(
-                read(run_directory / by_variant[variant].svg)
-                for variant in reversed(variants)
+        key: {
+            variant: compare(
+                read(run_directory / by_variant[variant].svg),
+                read(run_directory / by_variant[BASELINE].svg),
             )
-        )
+            for variant in variants[1:]
+            if by_variant[variant].status == "ok"
+            and by_variant[BASELINE].status == "ok"
+        }
         for key, by_variant in compared.items()
-        if all(result.status == "ok" for result in by_variant.values())
     }
     return Report(name, variants, ranked, alike, run_directory)
 
@@ -840,21 +875,17 @@ def write_csv(path: Path, results: list[Result]) -> None:
             writer.writerow(asdict(result))
 
 
-def attention(by_variant: dict[str, Result], variants: list[str]) -> float:
-    """How much a diagram deserves a look: failures first, then what got worse than the baseline."""
-    baseline = by_variant[BASELINE]
-    score = 0.0
-    for variant in variants:
-        result = by_variant[variant]
-        if variant == BASELINE:
-            continue
-        if result.status != "ok" and baseline.status == "ok":
-            score += 1000
-        elif result.status == "ok" and baseline.status == "ok":
-            score += 10 * max(0, result.crossings - baseline.crossings)
-            score += 10 * max(0, result.label_overlaps - baseline.label_overlaps)
-            if baseline.area > 0:
-                score += max(0.0, result.area / baseline.area - 1)
+def attention(by_variant: dict[str, Result], variant: str) -> float:
+    """How much a diagram deserves a look: failures first, then what the variant made worse than the baseline."""
+    baseline, result = by_variant[BASELINE], by_variant[variant]
+    if result.status != "ok" and baseline.status == "ok":
+        return 1000
+    if result.status != "ok" or baseline.status != "ok":
+        return 0
+    score = 10.0 * max(0, result.crossings - baseline.crossings)
+    score += 10 * max(0, result.label_overlaps - baseline.label_overlaps)
+    if baseline.area > 0:
+        score += max(0.0, result.area / baseline.area - 1)
     return score
 
 
@@ -873,7 +904,8 @@ def summary(
 ) -> str:
     compared = [by_variant for _, by_variant in ranked]
     text = [f"# PlantUML layout comparison: {name}\n"]
-    text.append(f"- PlantUML: `{options.commit}`")
+    for name, jar in options.jars.items():
+        text.append(f"- PlantUML {name}: `{jar.label()}`")
     text.append(f"- Diagrams found: {counts['diagrams']}")
     text.append(f"- Compared: {len(compared)}")
     text.append(
@@ -990,9 +1022,10 @@ def summary(
         text.append(table(["Diagram", "Variant", "Status"], failures[:50]))
 
     text.append("## Diagrams to look at first\n")
+    text.append(f"Where {variants[1]} is worse than graphviz.\n")
     rows = []
     for key, by_variant in ranked[:30]:
-        if attention(by_variant, variants) <= 0:
+        if attention(by_variant, variants[1]) <= 0:
             break
         row = [f"{key[0]}/{key[1]}"]
         for variant in variants:
@@ -1009,29 +1042,22 @@ def summary(
     return "\n".join(text)
 
 
-VARIANT_TITLES = {
-    "graphviz": "Graphviz",
-    "smetana": "Smetana",
-    "smetana-ortho": "Smetana, orthogonal routing",
-}
-VARIANT_HINTS = {
-    "graphviz": "PlantUML's default, an external tool",
-    "smetana": "built into PlantUML",
-    "smetana-ortho": "built into PlantUML, with its new orthogonal routing",
-}
 HINTS = {
     "rendered": "Diagrams the engine could render",
     "edges": "Connectors between the elements",
     "orthogonal": "Edges made of horizontal and vertical pieces only",
     "crossings": "Pairs of edges that cross away from their ends. Overcounted where edges run in a bundle.",
     "label overlaps": "Pairs of labels of different edges that overlap",
-    "diagrams with fewer crossings": "Diagrams in which this engine has fewer crossings than the other one",
-    "edge length": "Length of all edges together, in pixels",
-    "bends": "How often the orthogonal edges turn, all together",
+    "fewer / more crossings": "Diagrams in which this engine has fewer or more crossings than Graphviz",
+    "edge length": "Length of all edges together, in pixels."
+    " In the totals only over the diagrams that every engine rendered",
+    "bends": "How often the orthogonal edges turn, all together. Only for engines that route orthogonally."
+    " In the totals only over the diagrams that every engine rendered",
     "size": "Width and height of the picture in pixels",
-    "same arrangement": "Pairs of elements that lie the same way to each other in both pictures:"
-    " left or right, above or below",
-    "same edge sides": "Ends of edges that are attached to the same side of their element in both pictures",
+    "same arrangement": "Pairs of elements that lie the same way to each other as in the Graphviz picture:"
+    " left or right, above or below. In the totals the median",
+    "same edge sides": "Ends of edges that are attached to the same side of their element as in the Graphviz picture."
+    " In the totals the median",
     "seconds": "Rendering time of a diagram, including the start of Java",
 }
 STYLE = """
@@ -1062,24 +1088,18 @@ a { color: #1f5fbf; }
 .card header .name { font-weight: 600; overflow-wrap: anywhere; }
 .repository { padding: 1px 9px; border-radius: 999px; border: 1px solid var(--line);
   background: #fff; font-size: 13px; }
-.compare { display: grid; grid-template-columns: minmax(0, 1fr) 300px minmax(0, 1fr);
-  align-items: start; padding: 14px 16px; gap: 16px; }
+.compare { display: grid; align-items: start; padding: 14px 16px; gap: 4px 16px;
+  grid-template-columns: 150px repeat(var(--columns), minmax(0, 1fr));
+  font-variant-numeric: tabular-nums; }
 .compare h2 { margin: 0 0 10px; font-size: 15px; text-align: center; }
 .compare h2 small { display: block; font-weight: normal; color: var(--muted); }
-.compare img { display: block; max-width: 100%; max-height: 560px; margin: 0 auto; cursor: zoom-in; }
-.failed { padding: 40px 0; text-align: center; color: var(--bad); }
-.numbers { display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px 10px; align-self: center;
-  font-variant-numeric: tabular-nums; }
-.numbers span { white-space: nowrap; }
-.numbers .left { text-align: right; }
-.numbers .what { text-align: center; color: var(--muted); font-size: 13px; cursor: help;
+.compare img { display: block; max-width: 100%; max-height: 560px; margin: 0 auto 10px;
+  cursor: zoom-in; }
+.compare .what { text-align: right; color: var(--muted); font-size: 13px; cursor: help;
   align-self: center; }
-.numbers b { margin-left: 6px; }
-.numbers .wide { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 13px;
-  cursor: help; }
-.numbers .wide b { margin: 0; color: #1c2430; font-size: 15px; }
-.numbers .wide:first-of-type { margin-top: 8px; }
-.summary .numbers { font-size: 17px; }
+.compare .value { text-align: center; white-space: nowrap; }
+.compare .value b { margin-left: 6px; }
+.summary .compare { font-size: 17px; }
 #zoom { position: fixed; inset: 0; z-index: 5; display: none; overflow: auto; padding: 24px;
   background: rgba(255, 255, 255, 0.97); cursor: zoom-out; }
 #zoom.open { display: block; }
@@ -1153,17 +1173,16 @@ def growth(mine: float, theirs: float) -> str:
     )
 
 
-def row(left: object, what: str, right: object, change: str = "") -> str:
+def line(what: str, cells: Sequence[object]) -> str:
+    """One number for each variant, below the pictures."""
     return (
-        f'<span class="left">{left}</span><span class="what" title="{html.escape(HINTS[what])}">{what}</span>'
-        f"<span>{right}{change}</span>"
+        f'<span class="what" title="{html.escape(HINTS[what])}">{what}</span>'
+        + "".join(f'<span class="value">{cell}</span>' for cell in cells)
     )
 
 
-def wide(share: float, what: str) -> str:
-    """A number that belongs to both pictures, across the columns."""
-    hint = html.escape(HINTS[what.removesuffix(", median")])
-    return f'<span class="wide" title="{hint}"><b>{share:.0%}</b> {what}</span>'
+def heading(variant: str) -> str:
+    return f"<h2>{VARIANTS[variant].title}<small>{VARIANTS[variant].hint}</small></h2>"
 
 
 def picture(report: Report, result: Result, embed: bool) -> str:
@@ -1180,142 +1199,243 @@ def picture(report: Report, result: Result, embed: bool) -> str:
 
 
 def tab(report: Report, options: argparse.Namespace, embed: bool) -> str:
-    """One run: Graphviz on the left, the other engine on the right, the numbers between."""
-    other = next(variant for variant in report.variants if variant != BASELINE)
+    """One run: a column per variant, Graphviz first, the numbers below the pictures."""
     compared = [by_variant for _, by_variant in report.ranked]
+    columns = f'class="compare" style="--columns: {len(report.variants)}"'
+    headings = "<div></div>" + "".join(
+        f"<div>{heading(variant)}</div>" for variant in report.variants
+    )
 
-    def heading(variant: str) -> str:
-        return (
-            f"<h2>{VARIANT_TITLES[variant]}<small>{VARIANT_HINTS[variant]}</small></h2>"
-        )
-
-    def total(variant: str) -> dict[str, object]:
-        fine = [
+    def fine(variant: str) -> list[Result]:
+        return [
             by_variant[variant]
             for by_variant in compared
             if by_variant[variant].status == "ok"
         ]
-        edges = sum(result.edges for result in fine)
-        return {
-            "rendered": len(fine),
-            "edges": edges,
-            "orthogonal": f"{sum(result.orthogonal_edges for result in fine) / max(edges, 1):.0%}",
-            "label overlaps": sum(result.label_overlaps for result in fine),
-            "seconds": f"{statistics.median([result.seconds for result in fine] or [0]):.1f}",
-        }
 
-    left, right = total(BASELINE), total(other)
-    pairs = [
-        (by_variant[other].crossings, by_variant[BASELINE].crossings)
-        for by_variant in compared
-        if by_variant[other].status == "ok" and by_variant[BASELINE].status == "ok"
-    ]
-    fewer = sum(mine < theirs for mine, theirs in pairs)
-    more = sum(mine > theirs for mine, theirs in pairs)
-    totals = [row(left[what], what, right[what]) for what in left]
-    lead = (
-        ""
-        if fewer == more
-        else f'<b class="{"good" if fewer > more else "bad"}">{fewer - more:+d}</b>'
-    )
-    totals.insert(
-        3, row(more, "diagrams with fewer crossings", fewer, lead.replace("-", "−"))
-    )
-    # Lengths and bends only add up over the diagrams that both engines rendered.
-    shared = [
-        (by_variant[other], by_variant[BASELINE])
-        for by_variant in compared
-        if by_variant[other].status == "ok" and by_variant[BASELINE].status == "ok"
-    ]
-    length, baseline_length = (
-        sum(pair[side].edge_length for pair in shared) for side in (0, 1)
-    )
-    totals.append(
-        row(
-            f"{baseline_length:.0f}",
-            "edge length",
-            f"{length:.0f}",
-            growth(length, baseline_length),
+    def orthogonal(results: list[Result]) -> str:
+        edges = sum(result.edges for result in results)
+        return (
+            f"{sum(result.orthogonal_edges for result in results) / max(edges, 1):.0%}"
         )
-    )
-    if report.name == "ortho":
-        bends, baseline_bends = (
-            sum(pair[side].bends for pair in shared) for side in (0, 1)
+
+    def lead(variant: str) -> str:
+        pairs = [
+            (by_variant[variant].crossings, by_variant[BASELINE].crossings)
+            for by_variant in compared
+            if by_variant[variant].status == "ok"
+            and by_variant[BASELINE].status == "ok"
+        ]
+        fewer = sum(mine < theirs for mine, theirs in pairs)
+        more = sum(mine > theirs for mine, theirs in pairs)
+        if fewer == more:
+            return f"{fewer} / {more}"
+        balance = (
+            f'<b class="{"good" if fewer > more else "bad"}">{fewer - more:+d}</b>'
         )
-        totals.append(row(baseline_bends, "bends", bends, delta(bends, baseline_bends)))
-    for what, shares in (
-        ("same arrangement", [alike.arrangement for alike in report.alike.values()]),
-        ("same edge sides", [alike.edge_sides for alike in report.alike.values()]),
-    ):
+        return f"{fewer} / {more}" + balance.replace("-", "−")
+
+    def median(variant: str, what: str) -> str:
+        shares = [
+            getattr(alike[variant], what)
+            for alike in report.alike.values()
+            if variant in alike
+        ]
         known = [share for share in shares if share is not None]
-        if known:
-            totals.append(wide(statistics.median(known), what + ", median"))
+        return f"{statistics.median(known):.0%}" if known else ""
+
+    # Lengths and bends only add up over the diagrams that every engine rendered.
+    shared = [
+        by_variant
+        for by_variant in compared
+        if all(result.status == "ok" for result in by_variant.values())
+    ]
+
+    def shared_sum(variant: str, what: str) -> float:
+        return sum(getattr(by_variant[variant], what) for by_variant in shared)
+
+    baseline_length = shared_sum(BASELINE, "edge_length")
+    baseline_bends = int(shared_sum(BASELINE, "bends"))
+    totals = [
+        line("rendered", [len(fine(variant)) for variant in report.variants]),
+        line(
+            "edges",
+            [
+                sum(result.edges for result in fine(variant))
+                for variant in report.variants
+            ],
+        ),
+        line("orthogonal", [orthogonal(fine(variant)) for variant in report.variants]),
+        line(
+            "fewer / more crossings",
+            ["", *(lead(variant) for variant in report.others)],
+        ),
+        line(
+            "label overlaps",
+            [
+                sum(result.label_overlaps for result in fine(variant))
+                for variant in report.variants
+            ],
+        ),
+        line(
+            "edge length",
+            [
+                f"{shared_sum(variant, 'edge_length'):.0f}"
+                + growth(shared_sum(variant, "edge_length"), baseline_length)
+                for variant in report.variants
+            ],
+        ),
+    ]
+    if report.name == "ortho":
+        totals.append(
+            line(
+                "bends",
+                [
+                    f"{shared_sum(variant, 'bends'):.0f}"
+                    + delta(int(shared_sum(variant, "bends")), baseline_bends)
+                    if VARIANTS[variant].orthogonal
+                    else ""
+                    for variant in report.variants
+                ],
+            )
+        )
+    totals += [
+        line(what, ["", *(median(variant, name) for variant in report.others)])
+        for what, name in (
+            ("same arrangement", "arrangement"),
+            ("same edge sides", "edge_sides"),
+        )
+    ]
+    totals.append(
+        line(
+            "seconds",
+            [
+                f"{statistics.median([result.seconds for result in fine(variant)] or [0]):.1f}"
+                for variant in report.variants
+            ],
+        )
+    )
     summary_card = (
         f'<section class="card summary"><header><span class="name">{RUN_HINTS[report.name]}:'
         f" {len(compared)}</span></header>"
-        f'<div class="compare"><div>{heading(BASELINE)}</div><div></div><div>{heading(other)}</div>'
-        f'<div class="numbers" style="grid-column: 1 / -1; grid-template-columns: 1fr 300px 1fr">'
-        f"{''.join(totals)}</div>"
-        "</div></section>"
+        f"<div {columns}>{headings}{''.join(totals)}</div></section>"
     )
+
+    def cells(
+        by_variant: dict[str, Result],
+        show: Callable[[Result], str],
+        change: Callable[[Result, Result], str] | None = None,
+    ) -> list[str]:
+        """A number for each rendered variant, with its change against Graphviz."""
+        theirs = by_variant[BASELINE]
+        values = []
+        for variant in report.variants:
+            result = by_variant[variant]
+            text = show(result) if result.status == "ok" else ""
+            if (
+                text
+                and change is not None
+                and variant != BASELINE
+                and theirs.status == "ok"
+            ):
+                text += change(result, theirs)
+            values.append(text)
+        return values
 
     cards = []
     for (repo, path), by_variant in report.ranked:
-        mine, theirs = by_variant[other], by_variant[BASELINE]
-        both = mine.status == "ok" and theirs.status == "ok"
+        theirs = by_variant[BASELINE]
+        alike = report.alike.get((repo, path), {})
+
         rows = [
-            row(theirs.edges, "edges", mine.edges),
-            row(theirs.orthogonal_edges, "orthogonal", mine.orthogonal_edges),
-            row(
-                theirs.crossings,
+            line("edges", cells(by_variant, lambda result: str(result.edges))),
+            line(
+                "orthogonal",
+                cells(by_variant, lambda result: str(result.orthogonal_edges)),
+            ),
+            line(
                 "crossings",
-                mine.crossings,
-                delta(mine.crossings, theirs.crossings),
+                cells(
+                    by_variant,
+                    lambda result: str(result.crossings),
+                    lambda mine, theirs: delta(mine.crossings, theirs.crossings),
+                ),
             ),
-            row(
-                theirs.label_overlaps,
+            line(
                 "label overlaps",
-                mine.label_overlaps,
-                delta(mine.label_overlaps, theirs.label_overlaps),
+                cells(
+                    by_variant,
+                    lambda result: str(result.label_overlaps),
+                    lambda mine, theirs: delta(
+                        mine.label_overlaps, theirs.label_overlaps
+                    ),
+                ),
             ),
-            row(
-                f"{theirs.edge_length:.0f}",
+            line(
                 "edge length",
-                f"{mine.edge_length:.0f}",
-                growth(mine.edge_length, theirs.edge_length),
-            ),
-            *(
-                [
-                    row(
-                        theirs.bends,
-                        "bends",
-                        mine.bends,
-                        delta(mine.bends, theirs.bends),
-                    )
-                ]
-                if report.name == "ortho"
-                else []
-            ),
-            row(
-                f"{theirs.width:.0f}×{theirs.height:.0f}",
-                "size",
-                f"{mine.width:.0f}×{mine.height:.0f}",
+                cells(
+                    by_variant,
+                    lambda result: f"{result.edge_length:.0f}",
+                    lambda mine, theirs: growth(mine.edge_length, theirs.edge_length),
+                ),
             ),
         ]
-        alike = report.alike.get((repo, path), Alike())
-        rows += [
-            wide(share, what)
-            for share, what in (
-                (alike.arrangement, "same arrangement"),
-                (alike.edge_sides, "same edge sides"),
+        if report.name == "ortho":
+            rows.append(
+                line(
+                    "bends",
+                    [
+                        value if VARIANTS[variant].orthogonal else ""
+                        for variant, value in zip(
+                            report.variants,
+                            cells(
+                                by_variant,
+                                lambda result: str(result.bends),
+                                lambda mine, theirs: delta(mine.bends, theirs.bends),
+                            ),
+                            strict=True,
+                        )
+                    ],
+                )
             )
-            if share is not None
-        ]
-        likeness = alike.both()
-        changed = (
-            not both
-            or mine.crossings != theirs.crossings
-            or mine.label_overlaps != theirs.label_overlaps
+        rows.append(
+            line(
+                "size",
+                cells(
+                    by_variant, lambda result: f"{result.width:.0f}×{result.height:.0f}"
+                ),
+            )
+        )
+        for what, name in (
+            ("same arrangement", "arrangement"),
+            ("same edge sides", "edge_sides"),
+        ):
+            shares = [
+                getattr(alike[variant], name) if variant in alike else None
+                for variant in report.others
+            ]
+            if any(share is not None for share in shares):
+                rows.append(
+                    line(
+                        what,
+                        [
+                            "",
+                            *(
+                                "" if share is None else f"{share:.0%}"
+                                for share in shares
+                            ),
+                        ],
+                    )
+                )
+
+        # Sorting and filtering follow the nightly engine the run is about.
+        mine = by_variant[report.primary]
+        both = mine.status == "ok" and theirs.status == "ok"
+        changed = any(
+            by_variant[variant].status != theirs.status
+            or by_variant[variant].crossings != theirs.crossings
+            or by_variant[variant].label_overlaps != theirs.label_overlaps
+            for variant in report.others
         )
         # How many flaws came on top of the Graphviz ones. A failure outweighs them all.
         if both:
@@ -1327,18 +1447,23 @@ def tab(report: Report, options: argparse.Namespace, embed: bool) -> str:
             )
         else:
             added = 1_000_000 if mine.status != "ok" else -1_000_000
+        primary_alike = alike.get(report.primary)
+        likeness = primary_alike.both() if primary_alike is not None else None
         link = f"https://github.com/{options.org}/{repo}/blob/HEAD/{path}"
+        pictures = "<div></div>" + "".join(
+            f"<div>{heading(variant)}{picture(report, by_variant[variant], embed)}</div>"
+            for variant in report.variants
+        )
         cards.append(
             f'<section class="card diagram" data-repository="{html.escape(repo)}"'
             f' data-name="{html.escape((repo + "/" + path).lower())}"'
             f' data-changed="{"yes" if changed else "no"}" data-rank="{len(cards)}"'
-            f' data-edges="{max(mine.edges, theirs.edges)}" data-added="{added}"'
+            f' data-edges="{max(result.edges for result in by_variant.values())}"'
+            f' data-added="{added}"'
             f' data-alike="{1 if likeness is None else likeness:.4f}">'
             f'<header><span class="repository">{html.escape(repo)}</span>'
             f'<span class="name">{html.escape(path)}</span><a href="{html.escape(link)}">source</a></header>'
-            f'<div class="compare"><div>{heading(BASELINE)}{picture(report, theirs, embed)}</div>'
-            f'<div class="numbers">{"".join(rows) if both else ""}</div>'
-            f"<div>{heading(other)}{picture(report, mine, embed)}</div></div></section>"
+            f"<div {columns}>{pictures}{''.join(rows)}</div></section>"
         )
     return (
         f'<section class="tab" id="{report.name}" hidden>{summary_card}'
@@ -1365,11 +1490,14 @@ def page(reports: list[Report], options: argparse.Namespace) -> str:
         f"<option>{html.escape(repo)}</option>"
         for repo in sorted({key[0] for report in reports for key, _ in report.ranked})
     )
-    commit = options.commit.split()[0]
-    version = (
-        f'<a href="{PLANTUML_REPOSITORY}/commit/{commit}"><code>{commit}</code></a>'
-        if re.fullmatch(r"[0-9a-f]{7,40}", commit)
-        else f"<code>{html.escape(options.commit)}</code>"
+    versions = " · ".join(
+        f"PlantUML {name} "
+        + (
+            f'<a href="{PLANTUML_REPOSITORY}/commit/{jar.commit}"><code>{html.escape(jar.label())}</code></a>'
+            if jar.commit
+            else f"<code>{html.escape(jar.label())}</code>"
+        )
+        for name, jar in options.jars.items()
     )
     separate = (
         "" if embed else " The pictures are separate files, pass the whole folder on."
@@ -1380,18 +1508,19 @@ def page(reports: list[Report], options: argparse.Namespace) -> str:
 <title>PlantUML: Graphviz or Smetana?</title><style>{STYLE}</style></head>
 <body><main>
 <h1>PlantUML: Graphviz or Smetana?</h1>
-<p class="muted">Diagrams of {html.escape(options.org)} · {options.date} · PlantUML {version} ·
+<p class="muted">Diagrams of {html.escape(options.org)} · {options.date} · {versions} ·
 {html.escape(options.graphviz)}</p>
-<p>The same diagrams, laid out by two engines. <b class="bad">Red</b> is worse than Graphviz,
-<b class="good">green</b> is better. The numbers are estimates read from the pictures.{separate}</p>
+<p>The same diagrams, laid out by Graphviz, by Smetana from the PlantUML nightly and by Smetana from the
+last release. <b class="bad">Red</b> is worse than Graphviz, <b class="good">green</b> is better.
+Sorting and filtering follow the nightly. The numbers are estimates read from the pictures.{separate}</p>
 <nav class="tabs">{buttons}</nav>
 <div class="filters">
 <input id="search" type="search" placeholder="Filter by path">
 <select id="repository"><option value="">All repositories</option>{repositories}</select>
 <label><input id="changed" type="checkbox"> only where the numbers differ</label>
 <label>Sort <select id="sort">
-<option value="worse">worse than Graphviz first</option>
-<option value="better">better than Graphviz first</option>
+<option value="worse">nightly worse than Graphviz first</option>
+<option value="better">nightly better than Graphviz first</option>
 <option value="different">least alike first</option>
 <option value="complex">most edges first</option>
 </select></label>
@@ -1426,15 +1555,12 @@ def main() -> int:
         "--skip-sync", action="store_true", help="use the repository cache as it is"
     )
     parser.add_argument(
-        "--skip-build", action="store_true", help="use the jar built by an earlier run"
+        "--skip-download",
+        action="store_true",
+        help="use the PlantUML nightly downloaded by an earlier run",
     )
     parser.add_argument(
-        "--jar", type=Path, help="use this PlantUML jar instead of building one"
-    )
-    parser.add_argument(
-        "--jdk",
-        type=Path,
-        help="JDK to build and run PlantUML with, default: JAVA_HOME",
+        "--java-home", type=Path, help="Java to run PlantUML with, default: JAVA_HOME"
     )
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     parser.add_argument(
@@ -1454,25 +1580,29 @@ def main() -> int:
     options.cache = options.cache or Path.home() / ".cache" / "repo-cache" / options.org
     options.out = options.out.expanduser().resolve()
     options.out.mkdir(parents=True, exist_ok=True)
-    jdk = options.jdk or (
+    java_home = options.java_home or (
         Path(os.environ["JAVA_HOME"]) if os.environ.get("JAVA_HOME") else None
     )
-    java = str(jdk / "bin" / "java") if jdk else shutil.which("java")
+    java = str(java_home / "bin" / "java") if java_home else shutil.which("java")
     if java is None:
-        sys.exit("No java found. Pass --jdk or set JAVA_HOME.")
+        sys.exit("No java found. Pass --java-home or set JAVA_HOME.")
     if shutil.which("dot") is None:
         sys.exit("No dot found. The graphviz variant needs Graphviz.")
 
     if not options.skip_sync:
         sync_cache(options.org)
-    if options.jar is not None:
-        options.jar = options.jar.expanduser().resolve()
-        options.commit = f"{options.jar.name} (given with --jar)"
-    elif options.skip_build:
-        options.jar = find_jar(options.out / "plantuml-src")
-        options.commit = jar_commit(options.out / "plantuml-src")
-    else:
-        options.jar, options.commit = build_jar(options.out, jdk)
+    # The release does not change, the nightly does.
+    options.jars = {
+        name: describe_jar(
+            java,
+            fetch_jar(
+                options.out,
+                name,
+                refresh=name == "nightly" and not options.skip_download,
+            ),
+        )
+        for name in JAR_URLS
+    }
 
     options.date = datetime.date.today().isoformat()
     version = subprocess.run(["dot", "-V"], capture_output=True, text=True, check=False)
