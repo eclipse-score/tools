@@ -55,8 +55,9 @@ Useful options: `--run ortho|other`, `--repo NAME` (repeatable), `--skip-sync`,
 `--timeout SECONDS`.
 
 The workflow `plantuml-compare.yml` runs the script on every push that
-touches it and on demand, always against the current PlantUML nightly, and
-publishes the page on GitHub Pages under `plantuml/`.
+touches it and on demand, always against the current PlantUML nightly. On
+`main` it publishes the page on GitHub Pages under `plantuml/`, on other
+branches the run summary shows the numbers.
 
 ## Reports
 
