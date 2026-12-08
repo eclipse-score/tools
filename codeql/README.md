@@ -34,7 +34,9 @@ CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding
   in the workspace are applied, guideline recategorizations of the configured
   file are applied to the SARIF, and the compliance reports of the coding
   standards (`analysis_report`) are written next to it, to
-  `analysis_reports/<output-prefix>/`.
+  `analysis_reports/<output-prefix>/`. The build pre-compiles the queries of
+  these reports once, which takes about a minute with all cores and half of
+  the free memory (at least 2 GB); Bazel caches the result.
 
 ## Usage
 

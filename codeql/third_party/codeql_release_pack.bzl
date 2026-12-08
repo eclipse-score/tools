@@ -15,8 +15,9 @@
 Every github/codeql-coding-standards release publishes a
 `coding-standards-codeql-packs.zip` asset with one pre-compiled pack per
 standard (`.qlx` queries, suites and all library dependencies under
-`.codeql/libraries/`). Using it avoids compiling queries (which does not work in
-Bazel's sandbox) and keeps the analysis pinned by sha256.
+`.codeql/libraries/`). Using it avoids compiling the hundreds of queries of the
+standard and keeps the analysis pinned by sha256. The few report queries are
+compiled in the build instead, see `codeql_coding_standards.BUILD`.
 """
 
 def _codeql_release_pack_impl(repository_ctx):
