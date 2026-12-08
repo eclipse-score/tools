@@ -34,7 +34,7 @@ def codeql_analysis(
         targets,
         build_configs = [],
         bazel_args = [],
-        exclude_testonly = False,
+        include_testonly = False,
         keep_going = False,
         pack = "misra-cpp",
         suite = "codeql-suites/misra-cpp-default.qls",
@@ -57,8 +57,10 @@ def codeql_analysis(
             that builds the product and what CodeQL needs to trace it (see
             "Compilers" in the README).
         bazel_args: Further flags for the traced build.
-        exclude_testonly: Build only the C/C++ (`cc_*`) targets of `targets` that are not
-            `testonly` (tests, mocks, test helpers), resolved with `bazel query`.
+        include_testonly: Build `targets` as given, including `testonly` targets
+            (tests, mocks, test helpers). By default, only the C/C++ (`cc_*`)
+            targets of `targets` that are not `testonly` are built, resolved
+            with `bazel query`: test code is not production code.
         keep_going: Build with `--keep_going` and analyse what was built even
             if some targets fail; the database integrity report shows the result.
         pack: Pre-compiled coding-standards pack; currently only "misra-cpp".
@@ -97,8 +99,8 @@ def codeql_analysis(
     ]
     if coding_standards_config:
         args.append("--coding-standards-config={}".format(coding_standards_config))
-    if exclude_testonly:
-        args.append("--exclude-testonly")
+    if include_testonly:
+        args.append("--include-testonly")
     if keep_going:
         args.append("--keep-going")
     args += ["--target={}".format(target) for target in targets]

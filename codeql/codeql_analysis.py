@@ -119,9 +119,23 @@ def bazel_build_command(
     ]
 
 
+def query_pattern(pattern: str) -> str:
+    """A target pattern as a query expression.
+
+    Like `bazel build`, a wildcard pattern skips targets tagged `manual`, while
+    an explicitly named target is kept.
+    """
+    package, _, name = pattern.partition(":")
+    if package.endswith("...") or name in ("all", "*", "all-targets"):
+        # `bazel query` matches `tags` as the text "[tag1, tag2]"; the regex
+        # matches `manual` only as a whole entry, not inside e.g. `manual-x`.
+        return f'({pattern} except attr(tags, "[\\[ ]manual[,\\]]", {pattern}))'
+    return pattern
+
+
 def production_query(targets: list[str]) -> str:
     """Query for the C/C++ rule targets of `targets` (negative patterns honoured) that are not testonly."""
-    positive = " + ".join(t for t in targets if not t.startswith("-"))
+    positive = " + ".join(query_pattern(t) for t in targets if not t.startswith("-"))
     negative = "".join(f" - {t[1:]}" for t in targets if t.startswith("-"))
     selected = f'kind("^cc_", ({positive}){negative})'
     return f"{selected} except attr(testonly, 1, {selected})"
@@ -143,9 +157,9 @@ def production_targets(bazel: str, workspace: Path, targets: list[str]) -> list[
 
 def create_database(args: argparse.Namespace, workspace: Path, database: Path) -> None:
     targets = (
-        production_targets(args.bazel, workspace, args.target)
-        if args.exclude_testonly
-        else args.target
+        args.target
+        if args.include_testonly
+        else production_targets(args.bazel, workspace, args.target)
     )
     subprocess.run(
         [
@@ -189,7 +203,7 @@ def create_database(args: argparse.Namespace, workspace: Path, database: Path) -
     )
     if args.keep_going:
         command.insert(2, "--keep_going")
-    if args.exclude_testonly:
+    if not args.include_testonly:
         # Query results are explicit labels; wildcards would skip incompatible targets silently.
         command.insert(2, "--skip_incompatible_explicit_targets")
     build = subprocess.run(command, env=env, cwd=workspace)
@@ -458,9 +472,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Build with --keep_going and analyse what was built even if targets fail",
     )
     parser.add_argument(
-        "--exclude-testonly",
+        "--include-testonly",
         action="store_true",
-        help="Build only rule targets that are not testonly (tests, mocks, test helpers)",
+        help="Build the targets as given, including testonly ones (tests, mocks, "
+        "test helpers); by default only C/C++ rule targets that are not testonly",
     )
     parser.add_argument(
         "--bazel-arg",

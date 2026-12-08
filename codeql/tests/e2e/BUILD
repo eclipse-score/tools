@@ -28,13 +28,14 @@ codeql_analysis(
 codeql_analysis(
     name = "codeql_test_helper",
     bazel_args = _BAZEL_ARGS,
+    include_testonly = True,
     targets = ["//sample:test_helper"],
 )
 
-# Both C++ targets together, the way a module analyses its production code.
+# Both C++ targets together, the way a module analyses its production code:
+# the testonly target is excluded by default.
 codeql_analysis(
     name = "codeql_all",
     bazel_args = _BAZEL_ARGS,
-    exclude_testonly = True,
     targets = ["//sample/..."],
 )
