@@ -17,6 +17,21 @@ module(name = "score_tools_codeql_e2e")
 
 bazel_dep(name = "rules_cc", version = "0.2.29")
 bazel_dep(name = "rules_python", version = "1.8.5")
+bazel_dep(name = "toolchains_llvm", version = "1.14.0")
+
+# A pinned compiler instead of the host's. CodeQL can trace it: its actions
+# start the compiler from a wrapper script. The S-CORE GCC toolchain cannot be
+# traced yet (bazel_cpp_toolchains#208).
+llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm")
+llvm.toolchain(
+    llvm_version = "22.1.7",
+    # The host's libstdc++. With the default, the bundled libc++, the CodeQL
+    # extractor finds no standard headers: it ignores -cxx-isystem.
+    stdlib = {"": "stdc++"},
+)
+use_repo(llvm, "llvm_toolchain")
+
+register_toolchains("@llvm_toolchain//:all")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.toolchain(

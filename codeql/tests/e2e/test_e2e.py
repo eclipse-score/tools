@@ -270,7 +270,7 @@ def test_deviation_record_removes_only_the_findings_in_its_scope(
 )
 def test_no_run_has_extraction_errors(analysis: str, request: pytest.FixtureRequest):
     """
-    Given the sample, which the host compiler builds without errors
+    Given the sample, which the LLVM toolchain builds without errors
     When any of the analyses has run
     Then its database integrity report lists no extraction error
     """
