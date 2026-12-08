@@ -13,14 +13,21 @@
 
 # CodeQL analysis
 
+> [!IMPORTANT]
+> **Limited and incomplete.** The analysis works, but it does not meet all of
+> its [use cases and requirements](docs/requirements.md) yet, and several
+> decisions are open in the [decision record](https://github.com/eclipse-score/tools/issues/88).
+> The interface, defaults and outputs can still change incompatibly. Pin the
+> version you depend on.
+
 `codeql_analysis` defines a `bazel run` target that analyses C/C++ code with
 CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding-standards)
 (MISRA C++:2023 by default).
 
 - **Traced build**: the database is created by tracing a real `bazel build` of
-  the given targets. CodeQL sees every compiler and linker invocation, so rules
-  across translation units work. Caches are bypassed for this build, so every
-  action runs.
+  the given targets. CodeQL sees every invocation of a traceable compiler (see
+  [Compilers](#compilers)), so rules across translation units work. Caches
+  are bypassed for this build, so every action runs.
 - **Pinned and offline**: CodeQL bundle, coding-standards sources and the
   pre-compiled query pack are Bazel repositories pinned by sha256.
 - **Coding standards workflow**: deviations from every `coding-standards.yml`
@@ -43,9 +50,14 @@ load("@score_tools//codeql:defs.bzl", "codeql_analysis")
 codeql_analysis(
     name = "codeql",
     targets = ["//score/..."],
-    # Bazel configs of the traced build, e.g. one selecting a toolchain whose
-    # compiler can be traced (dynamically linked).
+    # Bazel configs of the traced build: the toolchain that builds the product
+    # and what CodeQL needs to trace it (see "Compilers").
     build_configs = ["codeql"],
+    # Bazel's default linux-sandbox gives each action a private /tmp, where the
+    # database is created by default: no compilation reaches it and the run
+    # succeeds without findings (#92). Alternatively, pass a --database outside
+    # /tmp.
+    bazel_args = ["--spawn_strategy=processwrapper-sandbox"],
     coding_standards_config = "quality/coding-standards.yml",
 )
 ```
@@ -71,16 +83,35 @@ executable of the traced build, e.g. a wrapper that adds startup options).
 | `targets` | Bazel target patterns to build and analyse. |
 | `build_configs` | `--config` values of the traced build. |
 | `bazel_args` | Further flags of the traced build. |
-| `exclude_testonly` | Build only C/C++ (`cc_*`) targets that are not `testonly` (tests, mocks, test helpers). |
+| `exclude_testonly` | Build only C/C++ (`cc_*`) targets that are not `testonly` (tests, mocks, test helpers). Mark mocks and test helpers `testonly`; otherwise they are analysed as production code. |
 | `keep_going` | Analyse what was built even if some targets fail to build. |
 | `pack` | Pre-compiled coding-standards pack, currently `misra-cpp`. |
 | `suite` | Suite inside the pack, default `codeql-suites/misra-cpp-default.qls`. |
 | `coding_standards_config` | Workspace-relative `coding-standards.yml` whose guideline recategorizations are applied to the SARIF. |
 | `codescanning_config` | CodeQL code scanning config; its `query-filters` are applied to the pack suite. |
 
-The compiler of the traced build must be traceable by CodeQL. Statically
-linked compilers are not; use a config that selects a dynamically linked
-toolchain for the analysis.
+## Compilers
+
+Analyse with the compiler that builds the product, e.g. the S-CORE GCC for
+Linux and `qcc` for QNX. CodeQL extracts the code the way the traced compiler
+sees it: with its predefined macros, built-in headers and include paths.
+Another compiler selects other `#if` branches and headers, so findings on a
+substitute compiler do not carry over to the product.
+
+CodeQL's tracer is an `LD_PRELOAD` library. It sees a compiler invocation only
+from inside a dynamically linked process: the compiler itself or a wrapper
+script that starts it. A statically linked compiler that Bazel calls directly
+is invisible, and its compilations are missing from the database.
+
+| Toolchain | Status |
+| --- | --- |
+| S-CORE GCC (Linux) | ❌ Statically linked and called directly, not traceable yet ([bazel_cpp_toolchains#208](https://github.com/eclipse-score/bazel_cpp_toolchains/issues/208)). |
+| LLVM (Linux) | ✅ Traceable. |
+| QNX `qcc` | ⚠️ Dynamically linked and traced, but the findings look incomplete; under investigation. |
+
+Until the S-CORE GCC is traceable, only a substitute toolchain such as LLVM
+can be analysed on Linux. Its findings help during development, but they are
+not evidence for a product built with GCC.
 
 ## Updating the pins
 
