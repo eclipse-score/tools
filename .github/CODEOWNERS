@@ -8,3 +8,6 @@
 
 # https://github.com/orgs/eclipse-score/teams/infrastructure-maintainers
 * @AlexanderLanin @MaximilianSoerenPollak @dcalavrezo-qorix @nradakovic
+
+# The last matching pattern wins, so the maintainers are listed again.
+/codeql/ @AlexanderLanin @MaximilianSoerenPollak @dcalavrezo-qorix @nradakovic @4og
