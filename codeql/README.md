@@ -53,11 +53,6 @@ codeql_analysis(
     # Bazel configs of the traced build: the toolchain that builds the product
     # and what CodeQL needs to trace it (see "Compilers").
     build_configs = ["codeql"],
-    # Bazel's default linux-sandbox gives each action a private /tmp, where the
-    # database is created by default: no compilation reaches it and the run
-    # succeeds without findings (#92). Alternatively, pass a --database outside
-    # /tmp.
-    bazel_args = ["--spawn_strategy=processwrapper-sandbox"],
     coding_standards_config = "quality/coding-standards.yml",
 )
 ```
@@ -72,7 +67,8 @@ Arguments after `--` are appended to the ones of the macro: `--target`
 (several patterns per flag allowed, exclusions as `--target=-//pkg/...`),
 `--build-config` and `--bazel-arg` add to the configured lists, `--output-dir`
 (default: `bazel info output_path`), `--output-prefix`, `--database` /
-`--database-path` (keep the database instead of using a temporary directory),
+`--database-path` (keep the database there, outside `/tmp`, instead of in a
+temporary directory in Bazel's output base),
 `--phase=create-database|analyze-database` (only one half, on the kept
 `--database`), `--query-spec` (analyse one query from the coding-standards
 sources instead of the pack suite, e.g. to debug a rule) and `--bazel` (Bazel

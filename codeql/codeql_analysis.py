@@ -386,9 +386,10 @@ def remap_artifact_indices(value: object, artifact_index: dict[int, int]) -> Non
             remap_artifact_indices(child, artifact_index)
 
 
-def bazel_output_path(bazel: str, workspace: Path) -> Path:
+def bazel_info(bazel: str, workspace: Path, key: str) -> Path:
+    """The directory `bazel info <key>` reports for the workspace."""
     result = subprocess.run(
-        [bazel, "info", "output_path"],
+        [bazel, "info", key],
         cwd=workspace,
         capture_output=True,
         text=True,
@@ -484,7 +485,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--database",
         "--database-path",
         dest="database",
-        help="Keep the CodeQL database in this directory instead of a temporary one",
+        help="Keep the CodeQL database in this directory, outside /tmp, "
+        "instead of a temporary one in the Bazel output base",
     )
     parser.add_argument(
         "--phase",
@@ -509,6 +511,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return args
 
 
+def check_database_outside_tmp(database: Path) -> None:
+    """Rejects a database below /tmp.
+
+    Bazel's linux-sandbox gives each action a private /tmp, so the traced
+    compilations would not reach the database and the run would succeed
+    without findings.
+    """
+    if database.resolve().is_relative_to("/tmp"):
+        raise SystemExit(f"--database must be outside /tmp: {database}")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     workspace = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY") or Path.cwd())
@@ -516,21 +529,24 @@ def main(argv: list[str] | None = None) -> int:
     output_dir = (
         cwd / args.output_dir
         if args.output_dir
-        else bazel_output_path(args.bazel, workspace)
+        else bazel_info(args.bazel, workspace, "output_path")
     )
     output_dir.mkdir(parents=True, exist_ok=True)
 
     if args.database:
         database = cwd / args.database
-        database.parent.mkdir(parents=True, exist_ok=True)
         if args.phase != "analyze-database":
+            check_database_outside_tmp(database)
+            database.parent.mkdir(parents=True, exist_ok=True)
             create_database(args, workspace, database)
         if args.phase == "create-database":
             print(f"CodeQL database written to {database}")
             return 0
         sarif = analyze_database(args, workspace, database, output_dir)
     else:
-        with tempfile.TemporaryDirectory(prefix="codeql_db_") as tmp:
+        # Not in /tmp, see check_database_outside_tmp.
+        output_base = bazel_info(args.bazel, workspace, "output_base")
+        with tempfile.TemporaryDirectory(prefix="codeql_db_", dir=output_base) as tmp:
             database = Path(tmp) / "db"
             create_database(args, workspace, database)
             sarif = analyze_database(args, workspace, database, output_dir)

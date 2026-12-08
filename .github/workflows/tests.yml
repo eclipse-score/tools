@@ -50,6 +50,12 @@ jobs:
           disk-cache-key: codeql_e2e
           disk-cache-save: false
           working-directory: codeql/tests/e2e
+      - name: Allow linux-sandbox
+        # Otherwise Bazel falls back to processwrapper-sandbox on Ubuntu 24.04,
+        # and the test would not show that the analysis works in linux-sandbox.
+        uses: eclipse-score/cicd-actions/unblock-user-namespace-for-linux-sandbox@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # unblock-user-namespace-for-linux-sandbox/v0.0.0
+        with:
+          working-directory: codeql/tests/e2e
       - name: Run the CodeQL end-to-end test
         run: uv run --locked pytest codeql/tests/e2e/test_e2e.py
   tests:
