@@ -42,6 +42,7 @@ norecursedirs = [
     ".*",        # hidden folders like .git, .venv, .cache, etc.
     "bazel-*",   # Bazel output folders
     "score_pytest/tests/integration_tests",  # needs Bazel, see its MODULE.bazel
+    "codeql/tests/e2e",  # needs Bazel and takes minutes, see test_e2e.py
 ]
 
 [tool.pyrefly]

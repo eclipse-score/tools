@@ -13,3 +13,4 @@
 
 # Separate local Bazel module (run from its own directory)
 score_pytest/tests/integration_tests
+codeql/tests/e2e
