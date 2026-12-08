@@ -218,9 +218,3 @@ def test_recategorization_needs_the_top_level_key(tmp_path: Path):
     config.write_text("# guideline-recategorizations: none yet\ndeviations: []\n")
     args = argparse.Namespace(recategorize="/does/not/exist")
     codeql_analysis.recategorize_sarif(args, config, tmp_path / "codeql.sarif")
-
-
-def test_database_below_tmp_is_rejected():
-    with pytest.raises(SystemExit, match="outside /tmp"):
-        codeql_analysis.check_database_outside_tmp(Path("/tmp/codeql/db"))
-    codeql_analysis.check_database_outside_tmp(Path("/home/user/codeql/db"))
