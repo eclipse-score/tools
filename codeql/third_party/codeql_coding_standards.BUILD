@@ -11,7 +11,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 load("@rules_python//python:defs.bzl", "py_binary")
-load("@score_tools//codeql/third_party:precompiled_queries.bzl", "precompiled_queries")
 load("@score_tools_codeql_pip//:requirements.bzl", "requirement")
 
 exports_files([
@@ -47,35 +46,6 @@ py_binary(
     ],
 )
 
-# The queries that analysis_report runs from the sources. The build compiles
-# them once and caches the result, so report generation does not compile them.
-# Their library dependencies are vendored in the pre-compiled MISRA C++ pack.
-precompiled_queries(
-    name = "report_queries",
-    srcs = glob([
-        "cpp/common/src/**",
-        "cpp/report/src/**",
-    ]),
-    codeql = "@codeql_bundle//:cli",
-    # The pinned CodeQL bundle is for Linux x86-64 only.
-    exec_compatible_with = [
-        "@platforms//cpu:x86_64",
-        "@platforms//os:linux",
-    ],
-    libraries = "@codeql_misra_cpp_pack//:pack",
-    libraries_qlpack = "@codeql_misra_cpp_pack//:pack/qlpack.yml",
-    queries = [
-        "cpp/common/src/codingstandards/cpp/deviations/InvalidDeviationPermits.ql",
-        "cpp/common/src/codingstandards/cpp/deviations/InvalidDeviationRecords.ql",
-        "cpp/common/src/codingstandards/cpp/deviations/ListDeviationPermits.ql",
-        "cpp/common/src/codingstandards/cpp/deviations/ListDeviationRecords.ql",
-        "cpp/common/src/codingstandards/cpp/guideline_recategorizations/InvalidGuidelineRecategorizations.ql",
-        "cpp/common/src/codingstandards/cpp/guideline_recategorizations/ListGuidelineRecategorizations.ql",
-        "cpp/report/src/Diagnostics/ExtractionErrors.ql",
-        "cpp/report/src/Diagnostics/SuccessfullyExtractedFiles.ql",
-    ],
-)
-
 py_binary(
     name = "analysis_report",
     srcs = [
@@ -88,10 +58,7 @@ py_binary(
         "scripts/reports/utils.py",
         "scripts/shared/codeql.py",
     ],
-    data = [
-        "supported_codeql_configs.json",
-        ":report_queries",
-    ] + glob(["cpp/**"]),
+    data = ["supported_codeql_configs.json"] + glob(["cpp/**"]),
     imports = [
         "scripts/reports",
         "scripts/shared",

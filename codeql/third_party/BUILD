@@ -10,7 +10,6 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-load("@rules_python//python:defs.bzl", "py_binary")
 load("@rules_python//python:pip.bzl", "compile_pip_requirements")
 
 exports_files([
@@ -24,12 +23,4 @@ compile_pip_requirements(
     src = "requirements.in",
     requirements_txt = "requirements_lock.txt",
     tags = ["manual"],
-)
-
-# The action of precompiled_queries (precompiled_queries.bzl).
-py_binary(
-    name = "precompile_queries",
-    srcs = ["precompile_queries.py"],
-    python_version = "3.12",
-    visibility = ["//visibility:public"],
 )

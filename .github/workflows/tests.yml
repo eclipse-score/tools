@@ -43,12 +43,12 @@ jobs:
       - name: ⚙️ Setup uv
         uses: astral-sh/setup-uv@v7
       - name: Setup Bazel caches
-        # Keeps the CodeQL bundle and packs and, in the disk cache, the
-        # pre-compiled report queries between runs. The traced build bypasses
-        # the disk cache, so it neither reads nor fills it.
+        # Keeps the downloaded and extracted CodeQL bundle and packs between
+        # runs. The traced build bypasses the disk cache, so it is not saved.
         uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
           disk-cache-key: codeql_e2e
+          disk-cache-save: false
           working-directory: codeql/tests/e2e
       - name: Allow linux-sandbox
         # Only this test needs this step; users of the CodeQL analysis do not.
