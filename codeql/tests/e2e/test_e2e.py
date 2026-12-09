@@ -156,13 +156,13 @@ def production_alone(tmp_path_factory: pytest.TempPathFactory) -> Analysis:
 
 @pytest.fixture(scope="module")
 def testonly_alone(tmp_path_factory: pytest.TempPathFactory) -> Analysis:
-    """Analysis of the `testonly` target on its own, without `exclude_testonly`."""
+    """Analysis of the `testonly` target on its own, with `include_testonly`."""
     return analyse("//:codeql_test_helper", tmp_path_factory.mktemp("test_helper"))
 
 
 @pytest.fixture(scope="module")
 def all_without_testonly(tmp_path_factory: pytest.TempPathFactory) -> Analysis:
-    """Analysis of both targets together, with `exclude_testonly`."""
+    """Analysis of both targets together, by default without testonly targets."""
     return analyse("//:codeql_all", tmp_path_factory.mktemp("all"))
 
 
@@ -222,25 +222,26 @@ def test_testonly_target_reports_its_own_code_and_its_dependency(
 ):
     """
     Given the testonly target, which depends on the production target
-    When it is analysed on its own, without `exclude_testonly`
+    When it is analysed on its own, with `include_testonly`
     Then the findings are those marked in its source file
     And those of the production target, which the build compiles as its dependency
     """
     assert testonly_alone.findings == findings_in_test_helper | findings_in_production
 
 
-def test_exclude_testonly_reports_only_production_code(
+def test_default_reports_only_production_code(
     all_without_testonly: Analysis, findings_in_production: set[Finding]
 ):
     """
     Given both targets, selected by a wildcard pattern
-    When they are analysed with `exclude_testonly`
+    When they are analysed with the default settings
     Then the findings are those marked in the production code
-    And the testonly source file is not extracted
+    And neither the testonly nor the manual source file is extracted
     """
     assert all_without_testonly.findings == findings_in_production
     assert "sample/production.cpp" in all_without_testonly.integrity_report
     assert "test_helper.cpp" not in all_without_testonly.integrity_report
+    assert "manual.cpp" not in all_without_testonly.integrity_report
 
 
 def test_deviation_record_removes_only_the_findings_in_its_scope(

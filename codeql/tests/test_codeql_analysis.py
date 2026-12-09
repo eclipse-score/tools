@@ -64,8 +64,14 @@ def test_traced_build_bypasses_caches_and_forwards_tracer_environment():
 
 def test_production_query_drops_testonly_and_excluded_targets():
     query = codeql_analysis.production_query(["//a/...", "//b:x", "-//a/gen/..."])
-    selected = 'kind("^cc_", (//a/... + //b:x) - //a/gen/...)'
-    assert query == (f"{selected} except attr(testonly, 1, {selected})")
+    # The wildcard //a/... skips targets tagged `manual`, like `bazel build`.
+    # The regex matches `manual` as a whole entry of the tag list "[a, b]".
+    wildcard = '(//a/... except attr(tags, "[\\[ ]manual[,\\]]", //a/...))'
+    # Union of the positive patterns (the explicit //b:x is kept as is), minus
+    # the negative pattern, reduced to C/C++ rules (kinds starting with cc_).
+    selected = f'kind("^cc_", ({wildcard} + //b:x) - //a/gen/...)'
+    # Of these, the testonly targets are removed.
+    assert query == f"{selected} except attr(testonly, 1, {selected})"
 
 
 def test_tracer_variables_are_prepended_to_existing_ones():
@@ -218,3 +224,8 @@ def test_recategorization_needs_the_top_level_key(tmp_path: Path):
     config.write_text("# guideline-recategorizations: none yet\ndeviations: []\n")
     args = argparse.Namespace(recategorize="/does/not/exist")
     codeql_analysis.recategorize_sarif(args, config, tmp_path / "codeql.sarif")
+
+
+def test_testonly_targets_are_excluded_unless_included():
+    assert not _parse("--target=//a/...").include_testonly
+    assert _parse("--target=//a/...", "--include-testonly").include_testonly
