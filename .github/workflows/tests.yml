@@ -50,6 +50,19 @@ jobs:
         with:
           disk-cache-key: codeql_e2e
           working-directory: codeql/tests/e2e
+      - name: Allow linux-sandbox
+        # Only this test needs this step; users of the CodeQL analysis do not.
+        #
+        # Bazel isolates build actions in a sandbox. Its default, linux-sandbox,
+        # needs Linux user namespaces, which Ubuntu 24.04 blocks by default.
+        # Bazel then uses processwrapper-sandbox instead, without an error.
+        #
+        # The analysis works in both sandboxes. It used to fail only in
+        # linux-sandbox (#92), so the test must run there: this step allows
+        # linux-sandbox to use user namespaces.
+        uses: eclipse-score/cicd-actions/unblock-user-namespace-for-linux-sandbox@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # unblock-user-namespace-for-linux-sandbox/v0.0.0
+        with:
+          working-directory: codeql/tests/e2e
       - name: Run the CodeQL end-to-end test
         run: uv run --locked pytest codeql/tests/e2e/test_e2e.py
   tests:
