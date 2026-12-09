@@ -73,6 +73,7 @@ Arguments after `--` are appended to the ones of the macro: `--target`
 `--build-config` and `--bazel-arg` add to the configured lists, `--output-dir`
 (default: `bazel info output_path`), `--output-prefix`, `--database` /
 `--database-path` (keep the database instead of using a temporary directory),
+`--include-testonly` (analyse test code, too),
 `--phase=create-database|analyze-database` (only one half, on the kept
 `--database`), `--query-spec` (analyse one query from the coding-standards
 sources instead of the pack suite, e.g. to debug a rule) and `--bazel` (Bazel
@@ -83,7 +84,7 @@ executable of the traced build, e.g. a wrapper that adds startup options).
 | `targets` | Bazel target patterns to build and analyse. |
 | `build_configs` | `--config` values of the traced build. |
 | `bazel_args` | Further flags of the traced build. |
-| `exclude_testonly` | Build only C/C++ (`cc_*`) targets that are not `testonly` (tests, mocks, test helpers). Mark mocks and test helpers `testonly`; otherwise they are analysed as production code. |
+| `include_testonly` | Build the targets as given, including `testonly` ones (tests, mocks, test helpers). By default, only C/C++ (`cc_*`) targets that are not `testonly` are built; mark mocks and test helpers `testonly`, otherwise they are analysed as production code. |
 | `keep_going` | Analyse what was built even if some targets fail to build. |
 | `pack` | Pre-compiled coding-standards pack, currently `misra-cpp`. |
 | `suite` | Suite inside the pack, default `codeql-suites/misra-cpp-default.qls`. |

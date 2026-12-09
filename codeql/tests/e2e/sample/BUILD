@@ -23,10 +23,18 @@ cc_library(
     ],
 )
 
-# Test code with violations of its own; analysed only without exclude_testonly.
+# Test code with violations of its own; analysed only with include_testonly.
 cc_library(
     name = "test_helper",
     testonly = True,
     srcs = ["test_helper.cpp"],
     deps = [":production"],
+)
+
+# Not built by //sample/..., like any manual target in a wildcard pattern; its
+# source does not compile.
+cc_library(
+    name = "manual",
+    srcs = ["manual.cpp"],
+    tags = ["manual"],
 )
