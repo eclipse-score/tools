@@ -32,16 +32,6 @@ def _extract_packs(repository_ctx, packs):
     repository_ctx.delete("_packs.zip")
     repository_ctx.delete("_packs")
 
-def _reproducible(repository_ctx):
-    """Lets Bazel share the repository between output bases (--repo_contents_cache).
-
-    Its contents depend only on the attributes, as all downloads are pinned by
-    sha256. Bazel 7 has no repo_metadata.
-    """
-    if hasattr(repository_ctx, "repo_metadata"):
-        return repository_ctx.repo_metadata(reproducible = True)
-    return None
-
 _PACKS_ATTRS = {
     "packs_sha256": attr.string(
         mandatory = True,
@@ -67,7 +57,9 @@ filegroup(
 exports_files(["pack/qlpack.yml"])
 """,
     )
-    return _reproducible(repository_ctx)
+    # All downloads are pinned by sha256, so Bazel can share the repository
+    # between output bases (--repo_contents_cache).
+    return repository_ctx.repo_metadata(reproducible = True)
 
 codeql_release_pack = repository_rule(
     implementation = _codeql_release_pack_impl,
@@ -84,14 +76,15 @@ def _codeql_coding_standards_impl(repository_ctx):
     repository_ctx.download_and_extract(
         url = repository_ctx.attr.urls,
         sha256 = repository_ctx.attr.sha256,
-        # Bazel 7 knows only this spelling.
-        stripPrefix = repository_ctx.attr.strip_prefix,
+        strip_prefix = repository_ctx.attr.strip_prefix,
     )
     _extract_packs(repository_ctx, repository_ctx.attr.packs)
     # A copy, not a symlink, as `http_archive` does: `bazel vendor` would keep
     # a symlink into this checkout.
     repository_ctx.file("BUILD.bazel", repository_ctx.read(repository_ctx.attr.build_file))
-    return _reproducible(repository_ctx)
+    # All downloads are pinned by sha256, so Bazel can share the repository
+    # between output bases (--repo_contents_cache).
+    return repository_ctx.repo_metadata(reproducible = True)
 
 codeql_coding_standards = repository_rule(
     implementation = _codeql_coding_standards_impl,
