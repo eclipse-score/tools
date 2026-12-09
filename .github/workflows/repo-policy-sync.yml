@@ -92,7 +92,7 @@ jobs:
           cp _policy-sync-tools/.bazelversion .bazelversion
           gh auth setup-git --hostname github.com
       - name: Setup shared download caches
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@setup-bazel-cache/v0.1.0
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
           disk-cache-key: repo-policy-sync
           # Keep the action's automatic repository-cache restore/save decisions:
@@ -134,7 +134,7 @@ jobs:
           git config --global user.name "eclipse-score-bot"
           git config --global user.email "187756813+eclipse-score-bot@users.noreply.github.com"
       - name: Restore shared download caches
-        uses: eclipse-score/cicd-actions/setup-bazel-cache@setup-bazel-cache/v0.1.0
+        uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
           disk-cache-key: repo-policy-sync
           # Apply starts from the reference integration's downloads. Only the
