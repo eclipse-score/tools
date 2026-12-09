@@ -13,21 +13,14 @@
 
 load("@score_tools//codeql:defs.bzl", "codeql_analysis")
 
-# Bazel's default linux-sandbox gives each action a private /tmp, where the
-# database is created by default: no compilation reaches it and the run succeeds
-# without findings.
-_BAZEL_ARGS = ["--spawn_strategy=processwrapper-sandbox"]
-
 # Each C++ target on its own.
 codeql_analysis(
     name = "codeql_production",
-    bazel_args = _BAZEL_ARGS,
     targets = ["//sample:production"],
 )
 
 codeql_analysis(
     name = "codeql_test_helper",
-    bazel_args = _BAZEL_ARGS,
     include_testonly = True,
     targets = ["//sample:test_helper"],
 )
@@ -36,6 +29,5 @@ codeql_analysis(
 # the testonly target is excluded by default.
 codeql_analysis(
     name = "codeql_all",
-    bazel_args = _BAZEL_ARGS,
     targets = ["//sample/..."],
 )
