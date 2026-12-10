@@ -25,7 +25,7 @@ CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding
 (MISRA C++:2023 by default).
 
 - **Traced build**: the database is created by tracing a real `bazel build` of
-  the given targets. CodeQL sees every invocation of a traceable compiler (see
+  the given targets. CodeQL sees every compile action (see
   [Compilers](#compilers)), so rules across translation units work. Caches
   are bypassed for this build, so every action runs.
 - **Pinned and offline**: CodeQL bundle, coding-standards sources and the
@@ -50,9 +50,9 @@ load("@score_tools//codeql:defs.bzl", "codeql_analysis")
 codeql_analysis(
     name = "codeql",
     targets = ["//score/..."],
-    # Bazel configs of the traced build: the toolchain that builds the product
-    # and what CodeQL needs to trace it (see "Compilers").
-    build_configs = ["codeql"],
+    # Bazel configs of the traced build, e.g. the toolchain that builds the
+    # product (see "Compilers").
+    build_configs = ["score-linux-x86_64"],
     coding_standards_config = "quality/coding-standards.yml",
 )
 ```
@@ -95,20 +95,35 @@ sees it: with its predefined macros, built-in headers and include paths.
 Another compiler selects other `#if` branches and headers, so findings on a
 substitute compiler do not carry over to the product.
 
-CodeQL's tracer is an `LD_PRELOAD` library. It sees a compiler invocation only
-from inside a dynamically linked process: the compiler itself or a wrapper
-script that starts it. A statically linked compiler that Bazel calls directly
-is invisible, and its compilations are missing from the database.
+CodeQL's tracer is an `LD_PRELOAD` library. On its own, it sees a compiler
+invocation only from inside a dynamically linked process: the compiler itself
+or a wrapper script that starts it. A statically linked compiler, such as the
+S-CORE GCC, is invisible to it.
+
+The analysis therefore adds a tracer configuration
+([`bazel_launchers.lua`](bazel_launchers.lua)) that extracts each compilation
+from the Bazel action launcher, `linux-sandbox` or `process-wrapper`. Both are
+dynamically linked and get the action's command on their command line. The
+toolchain needs no change and no wrapper. Remote execution is disabled for the
+traced build in any case.
+
+A dynamically linked compiler, also one behind a wrapper script, is still
+extracted by CodeQL itself; the extraction from the launcher then finds the
+compilation done and skips it. The launcher only adds what the tracer cannot
+see. Its limits:
+
+- Only a compiler that Bazel starts as the action's command is extracted from
+  the launcher. A statically linked compiler that a script inside an action
+  starts, e.g. in a `genrule` or a `rules_foreign_cc` build, stays invisible.
+- The compiler's name has to match CodeQL's compiler patterns (`*cc*`,
+  `*clang*`, `*++*`). Another statically linked compiler needs its pattern in
+  `bazel_launchers.lua`.
 
 | Toolchain | Status |
 | --- | --- |
-| S-CORE GCC (Linux) | ❌ Statically linked and called directly, not traceable yet ([bazel_cpp_toolchains#208](https://github.com/eclipse-score/bazel_cpp_toolchains/issues/208)). |
-| LLVM (Linux) | ✅ Traceable. |
+| S-CORE GCC 12 and 15 (Linux x86_64, aarch64) | ✅ Statically linked, extracted through the Bazel action launcher. |
+| LLVM (Linux) | ✅ Traced by CodeQL itself. |
 | QNX `qcc` | ⚠️ Dynamically linked and traced, but the findings look incomplete; under investigation. |
-
-Until the S-CORE GCC is traceable, only a substitute toolchain such as LLVM
-can be analysed on Linux. Its findings help during development, but they are
-not evidence for a product built with GCC.
 
 ## Updating the pins
 
@@ -117,3 +132,9 @@ The CodeQL bundle, `CODEQL_CODING_STANDARDS_VERSION` and the pack sha256 in
 the CodeQL CLI version it supports. The Python dependencies of the coding
 standards scripts are locked in `third_party/requirements_lock.txt`
 (`bazel run //codeql/third_party:pip_requirements.update`).
+
+`bazel_launchers.lua` uses CodeQL's tracer API, described in
+`tools/tracer/base.lua` of the bundle, and needs CodeQL 2.16.0 or newer. It
+also relies on how Bazel passes the action's command to its launchers. The
+end-to-end test checks both with the S-CORE GCC 12 and 15 and with LLVM, under
+`linux-sandbox`; run it after updating the bundle or Bazel.

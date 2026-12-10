@@ -16,6 +16,11 @@
 - `test_codeql_analysis.py`: unit tests, part of the default `uv run pytest`.
 - `e2e/`: end-to-end test, a real traced Bazel build and CodeQL analysis of a
   small sample project with known violations, a `testonly` helper and a
-  deviation record. Each C++ target is analysed on its own and both together.
-  It needs Linux and Bazel, takes minutes and runs as its own CI job:
-  `uv run pytest codeql/tests/e2e/test_e2e.py`.
+  deviation record. Each C++ target is analysed on its own and both together,
+  with every toolchain in `TOOLCHAINS`: the S-CORE GCC 12 and 15 for x86_64
+  and aarch64, and LLVM. Each toolchain is a config in `e2e/.bazelrc`.
+  It needs Linux and Bazel and takes minutes per toolchain. CI runs one job per
+  toolchain; run one locally with
+  `uv run pytest codeql/tests/e2e/test_e2e.py -k score-gcc-12-x86_64`.
+  To add a toolchain, add its config, its `TOOLCHAINS` entry and its entry in
+  the CI matrix (`.github/workflows/tests.yml`).

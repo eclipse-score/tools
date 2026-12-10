@@ -112,6 +112,7 @@ def _parse(*extra: str):
             "sarif-schema",
             "coding-standards-sources",
             "codescanning-config",
+            "extra-tracing-config",
         )
     ]
     return codeql_analysis.parse_args([*tools, "--suite=s.qls", *extra])
