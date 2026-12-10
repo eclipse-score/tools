@@ -12,7 +12,8 @@
 -- *******************************************************************************
 
 -- Extra CodeQL tracer configuration (`codeql database init --extra-tracing-config`):
--- extracts the compilations of Bazel actions from Bazel's action launchers.
+-- extracts the compilations of Bazel actions from Bazel's action launchers, and
+-- corrects CodeQL's handling of the QNX compiler drivers (qnxMatcher).
 --
 -- CodeQL's tracer is an LD_PRELOAD library. It recognises a compiler only from
 -- inside the compiler's own process, so it never sees a statically linked
@@ -67,9 +68,8 @@ local function basename(path) return path:match('([^/]+)$') or path end
 -- Decides whether the action's command is a compiler that this file has to
 -- extract: true if its file name matches CodeQL's compiler patterns.
 --
--- QNX qcc/q++ are dynamically linked: CodeQL's own matcher extracts them inside
--- the action and adds -nopipe, without which qcc pipes cc1plus into the
--- assembler and the extractor cannot follow. They are therefore left out.
+-- QNX qcc/q++ are dynamically linked: qnxMatcher below handles them inside the
+-- action. They are therefore left out.
 local function isCompiler(command)
     local name = basename(command)
     if name == 'qcc' or name == 'q++' then return false end
@@ -150,13 +150,81 @@ local function launcherMatcher(launcher, _launcherPath, launcherArguments, langu
     }
 end
 
+-- The QNX compiler drivers. `%+` is a literal `+`.
+local QNX_DRIVERS = {'^qcc$', '^q%+%+$'}
+
+-- The options that qnxMatcher adds to a QNX compiler command:
+--   -nopipe    qcc and q++ pipe the output of the compiler proper (cc1,
+--              cc1plus) into the assembler by default. CodeQL extracts a
+--              compilation from the cc1/cc1plus process and skips one that
+--              writes to a pipe ("a gcc cc1 call that writes to stdout").
+--   -D_LIBCPP_USE_IS_CONVERTIBLE_FALLBACK
+--              QNX's libc++ checks for the compiler builtin __is_convertible_to
+--              and then uses __is_convertible. GCC 12 has neither, so libc++
+--              uses its portable implementation. CodeQL's C++ front end,
+--              imitating GCC 12, has __is_convertible_to but not
+--              __is_convertible, so code that uses std::is_convertible, e.g.
+--              through <chrono> or <atomic>, gets extraction errors. The macro
+--              selects the portable implementation, as with the real compiler.
+--              https://github.com/github/codeql/issues/23094
+local QNX_OPTIONS = {'-nopipe', '-D_LIBCPP_USE_IS_CONVERTIBLE_FALLBACK'}
+
+-- Whether a compiler driver's arguments compile (`-c`) rather than link.
+local function isCompilation(argv)
+    for _, arg in ipairs(argv) do
+        if arg == '-c' then return true end
+    end
+    return false
+end
+
+-- Makes CodeQL extract the compilations of the QNX compiler drivers qcc and q++.
+--
+-- CodeQL's own configuration has a matcher for them that adds -nopipe, but its
+-- pattern for q++, '^q++$', does not match "q++": in a Lua pattern, `+` repeats
+-- the character before it, so the pattern means "one or more q, then +". Bazel
+-- compiles C++ with q++, so without this matcher CodeQL extracts these
+-- compilations only from q++ itself. That extraction fails: it cannot ask q++
+-- for its include paths and misses the system headers and the `-isystem`
+-- directories ("cannot open source file").
+-- https://github.com/github/codeql/issues/23440
+-- qcc is matched as well, since it also compiles C++ and then needs the libc++
+-- macro of QNX_OPTIONS.
+--
+-- For a compilation (`-c`), the matcher replaces the driver process with the
+-- same driver and the options of QNX_OPTIONS before its arguments
+-- (ORDER_REPLACE). BuildExtractorInvocation builds that invocation: with the
+-- driver as "extractor" and the options as `prepend`. Tracing continues
+-- (trace = true), so CodeQL's own matchers for cc1 and cc1plus extract the
+-- compilation.
+--
+-- Any other call, e.g. a link, runs unchanged: the matcher only keeps CodeQL's
+-- own matcher for qcc from replacing it. The tracer names the driver after its
+-- resolved path, and in the QNX SDP from qnx.com q++ is a symbolic link to
+-- qcc. The replacement therefore starts qcc, which compiles a C++ source file
+-- like q++, but links without the C++ standard library.
+local function qnxMatcher(compilerName, compilerPath, compilerArguments, languageId)
+    for _, pattern in ipairs(QNX_DRIVERS) do
+        if compilerName:match(pattern) and isCompilation(compilerArguments.argv) then
+            return {
+                trace = true,
+                order = ORDER_REPLACE,
+                invocation = BuildExtractorInvocation(
+                    languageId, compilerPath, compilerPath, compilerArguments, QNX_OPTIONS, nil),
+            }
+        elseif compilerName:match(pattern) then
+            return {trace = true}
+        end
+    end
+    return nil
+end
+
 -- Registers the matchers for C/C++: the tracer calls it once, after loading
 -- CodeQL's own configuration, and uses the returned matchers instead of
--- CodeQL's. The list therefore starts with launcherMatcher and then holds
--- CodeQL's own matchers, unchanged, in their order. The tracer stops at the
--- first matcher that does not return nil.
+-- CodeQL's. The list therefore starts with launcherMatcher and qnxMatcher and
+-- then holds CodeQL's own matchers, unchanged, in their order. The tracer stops
+-- at the first matcher that does not return nil.
 function RegisterExtraConfig()
-    local matchers = {launcherMatcher}
+    local matchers = {launcherMatcher, qnxMatcher}
     for _, matcher in ipairs(GetRegisteredMatchers('cpp')) do table.insert(matchers, matcher) end
     return {cpp = matchers}
 end
