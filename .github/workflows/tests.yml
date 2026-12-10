@@ -30,7 +30,18 @@ jobs:
       test-targets: //...
       cache-key: score_pytest_integration_tests
   codeql_e2e:
-    # A real traced Bazel build and CodeQL analysis of codeql/tests/e2e/sample.
+    # A real traced Bazel build and CodeQL analysis of codeql/tests/e2e/sample,
+    # one job per toolchain (TOOLCHAINS in codeql/tests/e2e/test_e2e.py).
+    name: codeql_e2e (${{ matrix.toolchain }})
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain:
+          - score-gcc-12-x86_64
+          - score-gcc-12-aarch64
+          - score-gcc-15-x86_64
+          - score-gcc-15-aarch64
+          - llvm
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -47,7 +58,7 @@ jobs:
         # runs. The traced build bypasses the disk cache, so it is not saved.
         uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
         with:
-          disk-cache-key: codeql_e2e
+          disk-cache-key: codeql_e2e_${{ matrix.toolchain }}
           disk-cache-save: false
           working-directory: codeql/tests/e2e
       - name: Allow linux-sandbox
@@ -64,7 +75,7 @@ jobs:
         with:
           working-directory: codeql/tests/e2e
       - name: Run the CodeQL end-to-end test
-        run: uv run --locked pytest codeql/tests/e2e/test_e2e.py
+        run: uv run --locked pytest codeql/tests/e2e/test_e2e.py -k "${{ matrix.toolchain }}"
   tests:
     runs-on: ubuntu-24.04
     permissions:

@@ -13,6 +13,8 @@
 
 load("@score_tools//codeql:defs.bzl", "codeql_analysis")
 
+# The toolchain is chosen per run, with --build-config (test_e2e.py).
+
 # Each C++ target on its own.
 codeql_analysis(
     name = "codeql_production",

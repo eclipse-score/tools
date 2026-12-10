@@ -168,6 +168,7 @@ def create_database(args: argparse.Namespace, workspace: Path, database: Path) -
             "init",
             "--overwrite",
             "--begin-tracing",
+            f"--extra-tracing-config={args.extra_tracing_config}",
             "--language=cpp",
             f"--codescanning-config={args.codescanning_config}",
             f"--source-root={workspace}",
@@ -432,6 +433,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     tools.add_argument(
         "--analysis-report", required=True, help="analysis_report binary"
     )
+    tools.add_argument(
+        "--extra-tracing-config",
+        required=True,
+        help="CodeQL tracer configuration that extracts compilations from Bazel's action launchers",
+    )
     tools.add_argument("--coding-standards-schema", required=True)
     tools.add_argument("--sarif-schema", required=True)
     tools.add_argument(
@@ -523,6 +529,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     for name in ("process_config", "recategorize", "analysis_report"):
         setattr(args, name, os.path.abspath(getattr(args, name)))
     args.codescanning_config = str(real_path(args.codescanning_config))
+    args.extra_tracing_config = str(real_path(args.extra_tracing_config))
     return args
 
 
