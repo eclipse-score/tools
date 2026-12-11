@@ -6,8 +6,12 @@
 # For more information about CODEOWNERS, see:
 # https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 
+# The last matching pattern wins, so later sections list the maintainers again.
+
 # https://github.com/orgs/eclipse-score/teams/infrastructure-maintainers
 * @AlexanderLanin @MaximilianSoerenPollak @dcalavrezo-qorix @nradakovic
 
-# The last matching pattern wins, so the maintainers are listed again.
+# CodeQL + common files
+/* @AlexanderLanin @MaximilianSoerenPollak @dcalavrezo-qorix @nradakovic @4og
+/.github/ @AlexanderLanin @MaximilianSoerenPollak @dcalavrezo-qorix @nradakovic @4og
 /codeql/ @AlexanderLanin @MaximilianSoerenPollak @dcalavrezo-qorix @nradakovic @4og
