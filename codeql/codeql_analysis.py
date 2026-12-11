@@ -276,7 +276,7 @@ def analyze_database(
     if args.coding_standards_config:
         recategorize_sarif(args, workspace / args.coding_standards_config, sarif)
     normalize_sarif_rule_order(sarif)
-    write_analysis_report(args, root, database, sarif, output_dir)
+    write_analysis_report(args, database, sarif, output_dir)
     return sarif
 
 
@@ -304,34 +304,28 @@ def recategorize_sarif(args: argparse.Namespace, config: Path, sarif: Path) -> N
     os.replace(recategorized, sarif)
 
 
-def prepare_offline_codeql_home(libraries: Path, home: Path) -> None:
-    """Per-run $HOME so `analysis_report` resolves locked pack dependencies offline.
-
-    Its queries pin dependencies that CodeQL only finds in the user pack cache or
-    in --additional-packs; the pack already vendors them under `libraries`.
-    """
-    config = home / ".config" / "codeql" / "config"
-    config.parent.mkdir(parents=True, exist_ok=True)
-    config.write_text(f"--additional-packs {libraries}\n", encoding="utf-8")
-
-
 def write_analysis_report(
-    args: argparse.Namespace, root: Path, database: Path, sarif: Path, output_dir: Path
+    args: argparse.Namespace, database: Path, sarif: Path, output_dir: Path
 ) -> None:
-    """Compliance reports of the coding standards; a failure does not fail the analysis."""
+    """Compliance reports of the coding standards; a failure does not fail the analysis.
+
+    Their queries are pre-compiled and vendor their dependencies (see
+    `codeql_coding_standards` in codeql_release_pack.bzl), so they run offline
+    without compilation. An empty $HOME per run keeps the user's CodeQL
+    configuration, such as `--rows`, from changing the reports.
+    """
     reports = output_dir / "analysis_reports" / args.output_prefix
     shutil.rmtree(reports, ignore_errors=True)
-    home = output_dir / "codeql_home"
-    prepare_offline_codeql_home(root / ".codeql" / "libraries", home)
     env = dict(os.environ)
-    env["HOME"] = str(home)
     env["PATH"] = f"{real_path(args.codeql).parent}{os.pathsep}{env.get('PATH', '')}"
-    result = subprocess.run(
-        [args.analysis_report, database, sarif, reports],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
+    with tempfile.TemporaryDirectory(prefix="codeql_home_", dir=output_dir) as home:
+        env["HOME"] = home
+        result = subprocess.run(
+            [args.analysis_report, database, sarif, reports],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
     for stream in (result.stdout, result.stderr):
         if stream.strip():
             print(stream.strip())

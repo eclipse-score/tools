@@ -29,7 +29,9 @@ CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding
   [Compilers](#compilers)), so rules across translation units work. Caches
   are bypassed for this build, so every action runs.
 - **Pinned and offline**: CodeQL bundle, coding-standards sources and the
-  pre-compiled query pack are Bazel repositories pinned by sha256.
+  pre-compiled query packs of the coding-standards release are Bazel
+  repositories pinned by sha256. The queries of the analysis and of the
+  reports are pre-compiled.
 - **Coding standards workflow**: deviations from every `coding-standards.yml`
   in the workspace are applied, guideline recategorizations of the configured
   file are applied to the SARIF, and the compliance reports of the coding

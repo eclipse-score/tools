@@ -82,9 +82,15 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
 
 codeql_release_pack = use_repo_rule("//codeql/third_party:codeql_release_pack.bzl", "codeql_release_pack")
 
-# Bundle, coding-standards sources and compiled pack must stay compatible: the
+codeql_coding_standards = use_repo_rule("//codeql/third_party:codeql_release_pack.bzl", "codeql_coding_standards")
+
+# Bundle, coding-standards sources and compiled packs must stay compatible: the
 # coding-standards release notes name the supported CodeQL CLI version.
 CODEQL_CODING_STANDARDS_VERSION = "2.63.0"
+
+CODEQL_CODING_STANDARDS_PACKS_SHA256 = "897f8bfb5a13683ad611fcdd07e4cd2cd96ab3973253c439ea6fc8882b32c8cc"
+
+CODEQL_CODING_STANDARDS_PACKS_URL = "https://github.com/github/codeql-coding-standards/releases/download/v{}/coding-standards-codeql-packs.zip".format(CODEQL_CODING_STANDARDS_VERSION)
 
 http_archive(
     name = "codeql_bundle",
@@ -93,17 +99,25 @@ http_archive(
     url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.23.9/codeql-bundle-linux64.tar.gz",
 )
 
-http_archive(
+# The compliance reports run the shared and report queries from these paths of
+# the sources; the release packs there are pre-compiled.
+codeql_coding_standards(
     name = "codeql_coding_standards",
     build_file = "//codeql/third_party:codeql_coding_standards.BUILD",
+    packs = {
+        "cpp/common/src": "common-cpp-coding-standards.tgz",
+        "cpp/report/src": "report-coding-standards.tgz",
+    },
+    packs_sha256 = CODEQL_CODING_STANDARDS_PACKS_SHA256,
+    packs_urls = [CODEQL_CODING_STANDARDS_PACKS_URL],
     sha256 = "e45361023f305bd4065526dd430c2619f7f190fda9a324dafbfb070e8c3c146b",
     strip_prefix = "codeql-coding-standards-{}".format(CODEQL_CODING_STANDARDS_VERSION),
-    url = "https://github.com/github/codeql-coding-standards/archive/refs/tags/v{}.tar.gz".format(CODEQL_CODING_STANDARDS_VERSION),
+    urls = ["https://github.com/github/codeql-coding-standards/archive/refs/tags/v{}.tar.gz".format(CODEQL_CODING_STANDARDS_VERSION)],
 )
 
 codeql_release_pack(
     name = "codeql_misra_cpp_pack",
     pack_tarball = "misra-cpp-coding-standards.tgz",
-    sha256 = "897f8bfb5a13683ad611fcdd07e4cd2cd96ab3973253c439ea6fc8882b32c8cc",
-    urls = ["https://github.com/github/codeql-coding-standards/releases/download/v{}/coding-standards-codeql-packs.zip".format(CODEQL_CODING_STANDARDS_VERSION)],
+    packs_sha256 = CODEQL_CODING_STANDARDS_PACKS_SHA256,
+    packs_urls = [CODEQL_CODING_STANDARDS_PACKS_URL],
 )
