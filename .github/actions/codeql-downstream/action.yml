@@ -13,7 +13,7 @@
 
 # Runs one module and toolchain of the CodeQL downstream test
 # (codeql/tests/README.md) in a checkout of this repository. Used by
-# tests.yml and codeql-downstream-qnx.yml.
+# tests.yml, codeql-downstream-qnx.yml and codeql-downstream-update.yml.
 name: CodeQL downstream test
 description: Analyse one S-CORE module with one toolchain and compare the findings with its baseline.
 

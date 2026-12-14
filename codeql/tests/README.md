@@ -94,6 +94,15 @@ the baselines and review the diff:
 CODEQL_UPDATE_BASELINE=1 uv run --locked pytest codeql/tests/downstream/test_downstream.py
 ```
 
+A weekly workflow (`.github/workflows/codeql-downstream-update.yml`, also
+started by hand) moves every module to the current commit of its main branch
+and rewrites all baselines from runs with it. If every run passes, it pushes
+the pins and baselines to main as `eclipse-score-bot`; if a run fails or main
+rejects the push, it opens or updates a pull request from
+`bot/codeql-downstream-update` instead, whose checks show what broke. It keeps
+the tolerances; measure the variance again when a module's findings change
+much.
+
 Prerequisites, without which the test skips a build locally and fails on CI:
 
 - QNX: the license at `/opt/score_qnx/license/licenses`, and for the download

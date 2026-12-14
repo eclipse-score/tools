@@ -49,7 +49,8 @@ PACKAGE = "codeql_downstream"
 # Set to 1 to rewrite the baselines with the findings of the run.
 UPDATE_BASELINE = "CODEQL_UPDATE_BASELINE"
 # The GitHub repository (`<owner>/<name>`) and the analysed commit (a full SHA)
-# of each module. Update the pins together with the corresponding baselines.
+# of each module. Update the pins together with the corresponding baselines;
+# .github/workflows/codeql-downstream-update.yml does this weekly.
 PINS: dict[str, dict[str, str]] = json.loads((DOWNSTREAM / "pins.json").read_text())
 
 QNX_LICENSE = Path("/opt/score_qnx/license/licenses")

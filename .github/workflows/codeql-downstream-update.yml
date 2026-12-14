@@ -1,0 +1,203 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+
+# Keeps the CodeQL downstream test (codeql/tests/README.md) on the current
+# S-CORE modules: moves the pins to the modules' main branches, rewrites every
+# baseline from a run with them, and pushes both to main if every run passed.
+# Failed runs or a rejected push become a pull request instead, like the
+# consumer pin update of eclipse-score/cicd-workflows.
+name: CodeQL downstream update
+
+on:
+  schedule:
+    - cron: '17 5 * * 1' # Mondays, away from the busy start of the hour (UTC).
+  workflow_dispatch:
+
+# Serialize updates so two runs do not publish different candidates at once.
+# A concurrent human change on main is still protected by the non-forced push.
+concurrency:
+  group: codeql-downstream-update
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PINS: codeql/tests/downstream/pins.json
+  BASELINES: codeql/tests/downstream/baselines
+
+jobs:
+  prepare:
+    # Publishing belongs to the upstream default branch, not forks or manually
+    # selected feature branches. github.sha pins the implementation being tested.
+    if: ${{ !github.event.repository.fork && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.pins.outputs.changed }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Move the pins to the modules' main branches
+        id: pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for module in $(jq -r 'keys[]' "$PINS"); do
+            repository=$(jq -r --arg module "$module" '.[$module].repository' "$PINS")
+            commit=$(gh api "repos/${repository}/commits/main" --jq .sha)
+            jq --arg module "$module" --arg commit "$commit" \
+              '.[$module].commit = $commit' "$PINS" > "$RUNNER_TEMP/pins.json"
+            mv "$RUNNER_TEMP/pins.json" "$PINS"
+          done
+          git diff -- "$PINS"
+          if git diff --quiet -- "$PINS"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - id: upload
+        if: steps.pins.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codeql-downstream-pins-${{ github.run_attempt }}
+          path: ${{ env.PINS }}
+          if-no-files-found: error
+          retention-days: 3
+
+  update:
+    name: update (${{ matrix.module }}, ${{ matrix.toolchain }})
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [baselibs, communication, persistency]
+        toolchain: [score-gcc-12-x86_64, qnx-x86_64, llvm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # Allows setup-bazel-cache to prune replaced cache generations.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # A partial rerun keeps prepare's original outputs, so use the ID.
+          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          path: codeql/tests/downstream
+      - name: Rewrite the baseline
+        uses: ./.github/actions/codeql-downstream
+        with:
+          module: ${{ matrix.module }}
+          toolchain: ${{ matrix.toolchain }}
+          update-baseline: "true"
+          save-caches: "true"
+          # Only the QNX jobs get the QNX secrets.
+          qnx-license: ${{ matrix.toolchain == 'qnx-x86_64' && secrets.SCORE_QNX_LICENSE || '' }}
+          qnx-user: ${{ matrix.toolchain == 'qnx-x86_64' && secrets.SCORE_QNX_USER || '' }}
+          qnx-password: ${{ matrix.toolchain == 'qnx-x86_64' && secrets.SCORE_QNX_PASSWORD || '' }}
+          qnx-sdp-token: ${{ matrix.toolchain == 'qnx-x86_64' && secrets.SCORE_BOT_QNX_PKG_PAT || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # Named after the pins, so that a full rerun with newer pins does not
+          # pick up a baseline of the old ones.
+          name: codeql-downstream-baseline-${{ needs.prepare.outputs.artifact-id }}-${{ matrix.module }}-${{ matrix.toolchain }}
+          path: ${{ env.BASELINES }}/${{ matrix.module }}-${{ matrix.toolchain }}.txt
+          if-no-files-found: error
+          retention-days: 3
+          # A rerun of a failed job replaces nothing else.
+          overwrite: true
+
+  publish:
+    needs: [prepare, update]
+    # Failed runs must reach the PR fallback. Cancelled runs publish nothing,
+    # and preparation failures cannot publish a partial update.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.changed == 'true' && (needs.update.result == 'success' || needs.update.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # The bot's token, so that the fallback PR triggers the normal PR checks.
+      # The jobs that run the modules' code never receive it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          token: ${{ secrets.SCORE_BOT_CLASSIC_PAT }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          path: codeql/tests/downstream
+      # Baselines of failed runs are missing; theirs stay unchanged.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: codeql-downstream-baseline-${{ needs.prepare.outputs.artifact-id }}-*
+          merge-multiple: true
+          path: ${{ env.BASELINES }}
+
+      - name: Push the pins and baselines to main
+        id: push
+        if: needs.update.result == 'success'
+        continue-on-error: true
+        run: |
+          git config user.name "eclipse-score-bot"
+          git config user.email "187756813+eclipse-score-bot@users.noreply.github.com"
+          git add -- "$PINS" "$BASELINES"
+          git commit -m "test(codeql): move the downstream test to the current modules" \
+            -m "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          # Never force: a changed main or branch protection must reject this
+          # push and send the update through the PR checks on the current base.
+          git push origin HEAD:refs/heads/main
+
+      # The PR action must see a named main checkout at the tested base, so it
+      # does not rebase the update onto a newer main that it was not tested on.
+      - name: Prepare the fallback PR
+        if: needs.update.result == 'failure' || steps.push.outcome == 'failure'
+        run: |
+          # Undo a rejected local commit while retaining the update staged.
+          git reset --soft "$GITHUB_SHA"
+          git checkout -B main "$GITHUB_SHA"
+          git add -- "$PINS" "$BASELINES"
+          git update-ref refs/remotes/origin/main "$GITHUB_SHA"
+
+      - name: Open or update the fallback PR
+        if: needs.update.result == 'failure' || steps.push.outcome == 'failure'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ secrets.SCORE_BOT_CLASSIC_PAT }}
+          add-paths: |
+            ${{ env.PINS }}
+            ${{ env.BASELINES }}
+          base: main
+          branch: bot/codeql-downstream-update
+          title: 'test(codeql): move the downstream test to the current modules'
+          commit-message: 'test(codeql): move the downstream test to the current modules'
+          author: eclipse-score-bot <187756813+eclipse-score-bot@users.noreply.github.com>
+          body: |
+            Moves the CodeQL downstream test to the current main branches of the
+            S-CORE modules and rewrites the baselines from runs with them.
+
+            It needs review because a run failed or the direct push was
+            rejected. Runs: `${{ needs.update.result }}`. Direct push:
+            `${{ steps.push.outcome }}`. The baselines of failed runs are
+            unchanged, so their checks in this PR show what broke.
+
+            [Update run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
