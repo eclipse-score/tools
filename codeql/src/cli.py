@@ -34,7 +34,7 @@ from .database import create_database
 from .extraction import ExtractionError, check_extraction
 from .files import real_path
 from .options import Analysis, Phase, Run, Tools, TracedBuild
-from .sarif import normalize_sarif_rule_order
+from .sarif import normalize_sarif
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -234,7 +234,7 @@ def analyse(run: Run, database: Path) -> Path:
     sarif = analyze_database(run.tools, run.analysis, database)
     if run.analysis.coding_standards_config:
         recategorize_sarif(run.tools, run.analysis.coding_standards_config, sarif)
-    normalize_sarif_rule_order(sarif)
+    normalize_sarif(sarif)
     write_analysis_report(run.tools, run.analysis, database)
     return sarif
 

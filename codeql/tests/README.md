@@ -51,8 +51,8 @@ shows up as a diff of the baselines.
 - **Baselines**: `downstream/baselines/<module>-<toolchain>.txt`, one SARIF
   result per line, sorted: `<rule id>  <path>:<line>:<column>`, with
   `  (<n> alerts)` when CodeQL merged several alerts into one result. The
-  messages are left out, because the order of the merged alerts in them
-  varies between runs.
+  messages are left out: those of merged results link to headers, and which
+  alerts a header contributes varies between runs (see Tolerance).
 - **Tolerance**: some findings flip between identical runs. The extractor
   writes each header and template instantiation once per database, for the
   first compilation that reaches it, and Bazel's order varies. Each build

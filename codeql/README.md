@@ -33,6 +33,11 @@ CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding
   pre-compiled query packs of the coding-standards release are Bazel
   repositories pinned by sha256. The queries of the analysis and of the
   reports are pre-compiled.
+- **Reproducibility**: the SARIF is written in a canonical order. Runs on the
+  same code can still differ by a few results: CodeQL extracts each header
+  once per database, in the context of the first compilation that includes
+  it, and that compilation depends on the order of Bazel's parallel actions.
+  Compare runs by their findings, not by exact counts.
 - **Coding standards workflow**: deviations from every `coding-standards.yml`
   in the workspace are applied, guideline recategorizations of the configured
   file are applied to the SARIF, and the compliance reports of the coding
@@ -222,7 +227,7 @@ flowchart LR
 | `database` | `codeql database init` with the tracer configuration, deviations, traced `bazel build`, `finalize`. |
 | `analysis` | Query pack and suite, `codeql database analyze`. |
 | `coding_standards` | Guideline recategorizations and compliance reports. |
-| `sarif` | Sorts rules and artifacts for reproducible SARIF. |
+| `sarif` | Canonical order of rules, artifacts, results and merged messages. |
 | `build_events` | Compile actions of the traced build, from its build events. |
 | `extraction` | Compares the new database with the compile actions; lists its compilers. |
 | `files` | Paths, YAML and the isolated environment of CodeQL commands. |
