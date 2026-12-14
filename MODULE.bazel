@@ -95,8 +95,10 @@ CODEQL_CODING_STANDARDS_PACKS_URL = "https://github.com/github/codeql-coding-sta
 http_archive(
     name = "codeql_bundle",
     build_file = "//codeql/third_party:codeql_bundle.BUILD",
-    sha256 = "0e3045fecbc325ebca368fc5536b04dc4f9b0cebf83bc412e4c8a78bc0a9fc43",
-    url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.23.9/codeql-bundle-linux64.tar.gz",
+    # Keep the released MISRA pack fixed for this experiment so the comparison
+    # isolates the newer CLI and C++ extractor, outside the released pairing.
+    sha256 = "d8fde49c3d6debf6bddc3c2cc025a0c895a4b17535d2893f75b821a084092233",
+    url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.6/codeql-bundle-cpp-linux64.tar.zst",
 )
 
 # The compliance reports run the shared and report queries from these paths of

@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-name: Communication LLVM variance validation
+name: Communication LLVM variance with CodeQL 2.27.6
 
 on:
   workflow_dispatch:
