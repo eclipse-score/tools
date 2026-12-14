@@ -94,6 +94,7 @@ def analyze_database(tools: Tools, analysis: Analysis, database: Path) -> Path:
             query,
             packs,
             "--format=sarifv2.1.0",
+            f"--sarif-category={analysis.sarif_category}",
             f"--output={analysis.sarif}",
         ],
         check=True,

@@ -94,3 +94,16 @@ def test_command_line_paths_are_relative_to_the_calling_directory(tmp_path: Path
         tmp_path / "quality" / "coding-standards.yml"
     )
     assert run.build.targets == ("//a/...",)
+
+
+def test_the_sarif_category_defaults_to_the_output_prefix(tmp_path: Path):
+    # Given runs for two platforms, one with an explicit category
+    common = ("--target=//a/...", "--output-dir=out")
+    linux = parse(*common, "--output-prefix=codeql-linux")
+    qnx = parse(*common, "--output-prefix=x", "--sarif-category=qnx")
+
+    # When they are resolved
+    resolved = [resolve(args, tmp_path, tmp_path) for args in (linux, qnx)]
+
+    # Then each one gets its own Code Scanning category
+    assert [run.analysis.sarif_category for run in resolved] == ["codeql-linux", "qnx"]

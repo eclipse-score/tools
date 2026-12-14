@@ -69,7 +69,8 @@ bazel run //:codeql -- --build-config=qnx --output-prefix=codeql-qnx
 Arguments after `--` are appended to the ones of the macro: `--target`
 (several patterns per flag allowed, exclusions as `--target=-//pkg/...`),
 `--build-config` and `--bazel-arg` add to the configured lists, `--output-dir`
-(default: `bazel info output_path`), `--output-prefix`, `--database` /
+(default: `bazel info output_path`), `--output-prefix`, `--sarif-category`
+(Code Scanning category, default: `--output-prefix`), `--database` /
 `--database-path` (keep the database there, outside `/tmp`, instead of in a
 temporary directory in Bazel's output base),
 `--include-testonly` (analyse test code, too),
@@ -89,6 +90,28 @@ executable of the traced build, e.g. a wrapper that adds startup options).
 | `suite` | Suite inside the pack, default `codeql-suites/misra-cpp-default.qls`. |
 | `coding_standards_config` | Workspace-relative `coding-standards.yml` whose guideline recategorizations are applied to the SARIF. |
 | `codescanning_config` | CodeQL code scanning config; its `query-filters` are applied to the pack suite. |
+
+## CI and GitHub Code Scanning
+
+The SARIF can be uploaded to GitHub Code Scanning as it is. Code Scanning keeps
+one set of alerts per category, and the category of the SARIF is the output
+prefix, so analyses of several toolchains or platforms keep their own alerts.
+Findings removed by deviation records are not in the SARIF.
+
+```yaml
+jobs:
+  codeql:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: bazel run //:codeql -- --output-dir=codeql --output-prefix=codeql-linux
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: codeql/codeql-linux.sarif
+```
 
 ## Compilers
 

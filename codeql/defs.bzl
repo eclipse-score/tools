@@ -78,8 +78,8 @@ def codeql_analysis(
         **kwargs: Passed to the underlying py_binary.
 
     Command line arguments of `bazel run` are appended, e.g. `--output-dir`,
-    `--output-prefix`, `--database`, `--phase`, `--query-spec` or further
-    `--target`/`--build-config`.
+    `--output-prefix`, `--sarif-category`, `--database`, `--phase`,
+    `--query-spec` or further `--target`/`--build-config`.
     """
     if pack not in _PACKS:
         fail("Unsupported pack '{}', supported: {}".format(pack, ", ".join(_PACKS)))

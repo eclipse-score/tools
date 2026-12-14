@@ -133,6 +133,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--output-prefix", default="codeql", help="SARIF file name without extension"
     )
     parser.add_argument(
+        "--sarif-category",
+        help="Category of the SARIF for GitHub Code Scanning; one per toolchain "
+        "or platform (default: --output-prefix)",
+    )
+    parser.add_argument(
         "--database",
         "--database-path",
         dest="database",
@@ -212,6 +217,7 @@ def resolve(args: argparse.Namespace, workspace: Path, cwd: Path) -> Run:
             else bazel_info(args.bazel, workspace, "output_path")
         ),
         output_prefix=args.output_prefix,
+        sarif_category=args.sarif_category or args.output_prefix,
     )
     return Run(
         workspace=workspace,

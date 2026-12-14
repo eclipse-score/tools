@@ -105,6 +105,7 @@ class Analysis:
         compilers: The compiler report.
         checked_compile_actions: Number of compile actions of the traced build
             that the extraction check compared with the database.
+        sarif_categories: The Code Scanning category of each SARIF run.
         findings: The results of the SARIF file.
         integrity_report: Text of the database integrity report, which lists
             the extracted files and the extraction errors.
@@ -113,6 +114,7 @@ class Analysis:
 
     compilers: list[Compiler]
     checked_compile_actions: int
+    sarif_categories: list[str]
     findings: frozenset[Finding]
     integrity_report: str
     deviations_report: str
@@ -195,9 +197,13 @@ def analyse(target: str, toolchain: str, output_dir: Path) -> Analysis:
     assert run.returncode == 0, run.stderr
     reports = output_dir / "analysis_reports" / "codeql"
     extraction = json.loads((reports.parent / "codeql.extraction.json").read_text())
+    sarif = json.loads((output_dir / "codeql.sarif").read_text())
     return Analysis(
         compilers=[Compiler(**compiler) for compiler in extraction["compilers"]],
         checked_compile_actions=extraction["checked_compile_actions"],
+        sarif_categories=[
+            run.get("automationDetails", {}).get("id", "") for run in sarif["runs"]
+        ],
         findings=read_findings(output_dir / "codeql.sarif"),
         integrity_report=(reports / "database_integrity_report.md").read_text(),
         deviations_report=(reports / "deviations_report.md").read_text(),
@@ -418,3 +424,13 @@ def test_compilations_missing_from_the_database_fail_the_run(
     assert "lacks the code of 1 of 1 compile actions" in run.stderr
     assert f"//sample:production {gap}" in run.stderr
     assert not (tmp_path / "codeql.sarif").exists()
+
+
+def test_the_sarif_has_a_code_scanning_category(production_alone: Analysis):
+    """
+    Given the default output prefix `codeql`
+    When the production target is analysed
+    Then its SARIF has that Code Scanning category
+    """
+    # CodeQL appends the slash; it marks the category without a run ID.
+    assert production_alone.sarif_categories == ["codeql/"]

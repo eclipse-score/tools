@@ -76,6 +76,9 @@ class Analysis:
     output_dir: Path
     # File name of the SARIF without extension.
     output_prefix: str
+    # Category of the SARIF for GitHub Code Scanning, one per toolchain or
+    # platform, so that their alerts do not replace each other.
+    sarif_category: str
 
     @property
     def sarif(self) -> Path:
