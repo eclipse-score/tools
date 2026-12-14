@@ -13,3 +13,17 @@
 
 # The lockfile would change with every change of score_tools (local_path_override).
 common --lockfile_mode=off
+
+common --registry=https://raw.githubusercontent.com/eclipse-score/bazel_registry/main/
+common --registry=https://bcr.bazel.build
+
+# The toolchains of the traced builds, one config each (test_e2e.py TOOLCHAINS).
+build:score-gcc-12-x86_64 --platforms=@score_bazel_platforms//:x86_64-linux-gcc_12.2.0-posix
+build:score-gcc-12-x86_64 --extra_toolchains=@score_gcc_12_x86_64_toolchain//:x86_64-linux-gcc_12.2.0
+build:score-gcc-12-aarch64 --platforms=@score_bazel_platforms//:aarch64-linux-gcc_12.2.0-posix
+build:score-gcc-12-aarch64 --extra_toolchains=@score_gcc_12_aarch64_toolchain//:aarch64-linux-gcc_12.2.0
+build:score-gcc-15-x86_64 --platforms=@score_bazel_platforms//:x86_64-linux-gcc_15.3.0-posix
+build:score-gcc-15-x86_64 --extra_toolchains=@score_gcc_15_x86_64_toolchain//:x86_64-linux-gcc_15.3.0
+build:score-gcc-15-aarch64 --platforms=@score_bazel_platforms//:aarch64-linux-gcc_15.3.0-posix
+build:score-gcc-15-aarch64 --extra_toolchains=@score_gcc_15_aarch64_toolchain//:aarch64-linux-gcc_15.3.0
+build:llvm --extra_toolchains=@llvm_toolchain//:all

@@ -15,11 +15,13 @@ analyses of the sample project in this directory.
 
 The sample has a production target and a `testonly` target, each with known
 MISRA C++ violations that are marked in the sources. The test analyses each
-target on its own and both together.
+target on its own and both together, once with every toolchain in TOOLCHAINS.
 
 Needs Linux, Bazel (via bazelisk) and network access: Bazel resolves the
-modules without a lockfile and, on the first run, fetches CodeQL. It takes minutes, so the default test run skips this directory
-(pyproject.toml); run it with `uv run pytest codeql/tests/e2e/test_e2e.py`.
+modules without a lockfile and, on the first run, fetches CodeQL and the toolchains. It takes minutes per toolchain, so the
+default test run skips this directory (pyproject.toml). CI runs each toolchain
+as its own job; run one with
+`uv run pytest codeql/tests/e2e/test_e2e.py -k score-gcc-12-x86_64`.
 """
 
 from __future__ import annotations
@@ -40,6 +42,18 @@ pytestmark = pytest.mark.skipif(
 
 E2E = Path(__file__).resolve().parent
 SAMPLE = E2E / "sample"
+
+# The toolchains of the traced builds: their configs in .bazelrc, and the CI
+# matrix in .github/workflows/tests.yml. The S-CORE GCC is statically linked
+# and extracted through Bazel's action launcher. LLVM is dynamically linked,
+# started from a wrapper script and extracted by CodeQL itself.
+TOOLCHAINS = [
+    "score-gcc-12-x86_64",
+    "score-gcc-12-aarch64",
+    "score-gcc-15-x86_64",
+    "score-gcc-15-aarch64",
+    "llvm",
+]
 
 GOTO_RULE = "cpp/misra/goto-statement-should-not-be-used"
 UNION_RULE = "cpp/misra/union-keyword-used"
@@ -121,11 +135,12 @@ def read_findings(sarif: Path) -> frozenset[Finding]:
     return frozenset(findings)
 
 
-def analyse(target: str, output_dir: Path) -> Analysis:
+def analyse(target: str, toolchain: str, output_dir: Path) -> Analysis:
     """Runs one `codeql_analysis` target of the sample module.
 
     Args:
         target: Label of the target in codeql/tests/e2e/BUILD.
+        toolchain: Config of the toolchain in .bazelrc.
         output_dir: Empty directory for the SARIF file and the reports.
 
     Returns:
@@ -136,7 +151,15 @@ def analyse(target: str, output_dir: Path) -> Analysis:
         pytest.fail("Bazel (bazelisk) is required for the end-to-end test")
     subprocess.run(
         # The traced build uses the same Bazel executable as this run.
-        [bazel, "run", target, "--", f"--output-dir={output_dir}", f"--bazel={bazel}"],
+        [
+            bazel,
+            "run",
+            target,
+            "--",
+            f"--output-dir={output_dir}",
+            f"--bazel={bazel}",
+            f"--build-config={toolchain}",
+        ],
         cwd=E2E,
         check=True,
     )
@@ -148,22 +171,37 @@ def analyse(target: str, output_dir: Path) -> Analysis:
     )
 
 
+@pytest.fixture(scope="module", params=TOOLCHAINS)
+def toolchain(request: pytest.FixtureRequest) -> str:
+    """The toolchain of the analyses; every test runs once per toolchain."""
+    return request.param
+
+
 @pytest.fixture(scope="module")
-def production_alone(tmp_path_factory: pytest.TempPathFactory) -> Analysis:
+def production_alone(
+    toolchain: str, tmp_path_factory: pytest.TempPathFactory
+) -> Analysis:
     """Analysis of the production target on its own."""
-    return analyse("//:codeql_production", tmp_path_factory.mktemp("production"))
+    output_dir = tmp_path_factory.mktemp(f"production-{toolchain}")
+    return analyse("//:codeql_production", toolchain, output_dir)
 
 
 @pytest.fixture(scope="module")
-def testonly_alone(tmp_path_factory: pytest.TempPathFactory) -> Analysis:
+def testonly_alone(
+    toolchain: str, tmp_path_factory: pytest.TempPathFactory
+) -> Analysis:
     """Analysis of the `testonly` target on its own, with `include_testonly`."""
-    return analyse("//:codeql_test_helper", tmp_path_factory.mktemp("test_helper"))
+    output_dir = tmp_path_factory.mktemp(f"test_helper-{toolchain}")
+    return analyse("//:codeql_test_helper", toolchain, output_dir)
 
 
 @pytest.fixture(scope="module")
-def all_without_testonly(tmp_path_factory: pytest.TempPathFactory) -> Analysis:
+def all_without_testonly(
+    toolchain: str, tmp_path_factory: pytest.TempPathFactory
+) -> Analysis:
     """Analysis of both targets together, by default without testonly targets."""
-    return analyse("//:codeql_all", tmp_path_factory.mktemp("all"))
+    output_dir = tmp_path_factory.mktemp(f"all-{toolchain}")
+    return analyse("//:codeql_all", toolchain, output_dir)
 
 
 @pytest.fixture(scope="module")
@@ -266,14 +304,17 @@ def test_deviation_record_removes_only_the_findings_in_its_scope(
     assert reported == undeviated_union_members
 
 
-@pytest.mark.parametrize(
-    "analysis", ["production_alone", "testonly_alone", "all_without_testonly"]
-)
-def test_no_run_has_extraction_errors(analysis: str, request: pytest.FixtureRequest):
+def test_no_run_has_extraction_errors(
+    production_alone: Analysis,
+    testonly_alone: Analysis,
+    all_without_testonly: Analysis,
+):
     """
-    Given the sample, which the LLVM toolchain builds without errors
+    Given the sample, which the toolchain builds without errors
     When any of the analyses has run
     Then its database integrity report lists no extraction error
     """
-    report = request.getfixturevalue(analysis).integrity_report
-    assert re.search(r"^ - 0 errors reported$", report, re.MULTILINE)
+    for analysis in (production_alone, testonly_alone, all_without_testonly):
+        assert re.search(
+            r"^ - 0 errors reported$", analysis.integrity_report, re.MULTILINE
+        )

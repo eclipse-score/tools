@@ -25,6 +25,7 @@ _CODING_STANDARDS_SCHEMA = Label("@codeql_coding_standards//:schemas/coding-stan
 _SARIF_SCHEMA = Label("@codeql_coding_standards//:schemas/sarif-schema-2.1.0.json")
 _CODING_STANDARDS_SOURCES = Label("@codeql_coding_standards//:cpp/common/src/qlpack.yml")
 _SCRIPT = Label("//codeql:codeql_analysis.py")
+_TRACING_CONFIG = Label("//codeql:bazel_launchers.lua")
 _DEFAULT_CODESCANNING_CONFIG = Label("//codeql:config.yaml")
 _PYYAML = Label("@score_tools_codeql_pip//pyyaml")
 _LINUX = Label("@platforms//os:linux")
@@ -45,7 +46,7 @@ def codeql_analysis(
     """Defines `bazel run`-able CodeQL analysis of `targets`.
 
     The run traces `bazel build <targets>` in the calling workspace (no caches,
-    so CodeQL sees every action of a traceable compiler), analyses the database
+    so CodeQL sees every compile action), analyses the database
     with a pre-compiled codeql-coding-standards pack and writes
     `<output-prefix>.sarif` plus the coding standards' compliance reports
     (`analysis_reports/<output-prefix>/`).
@@ -53,9 +54,8 @@ def codeql_analysis(
     Args:
         name: Name of the runnable target.
         targets: Bazel target patterns to build and analyse.
-        build_configs: Bazel `--config` values of the traced build: the toolchain
-            that builds the product and what CodeQL needs to trace it (see
-            "Compilers" in the README).
+        build_configs: Bazel `--config` values of the traced build, e.g. the
+            toolchain that builds the product (see "Compilers" in the README).
         bazel_args: Further flags for the traced build.
         include_testonly: Build `targets` as given, including `testonly` targets
             (tests, mocks, test helpers). By default, only the C/C++ (`cc_*`)
@@ -95,6 +95,7 @@ def codeql_analysis(
         "--sarif-schema=$(rootpath {})".format(_SARIF_SCHEMA),
         "--coding-standards-sources=$(rootpath {})".format(_CODING_STANDARDS_SOURCES),
         "--codescanning-config=$(rootpath {})".format(codescanning_config),
+        "--extra-tracing-config=$(rootpath {})".format(_TRACING_CONFIG),
         "--suite={}".format(suite),
     ]
     if coding_standards_config:
@@ -124,6 +125,7 @@ def codeql_analysis(
             _SARIF_SCHEMA,
             _CODING_STANDARDS_SOURCES,
             codescanning_config,
+            _TRACING_CONFIG,
         ],
         tags = ["local", "manual"],
         target_compatible_with = [_LINUX],

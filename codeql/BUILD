@@ -12,6 +12,7 @@
 # *******************************************************************************
 
 exports_files([
+    "bazel_launchers.lua",
     "codeql_analysis.py",
     "config.yaml",
 ])
