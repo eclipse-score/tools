@@ -4,6 +4,7 @@ requires-python = ">=3.12"
 
 [manifest]
 members = [
+    "codeql-analysis",
     "cr-checker",
     "monorepo-release",
     "repo-cache",
@@ -19,6 +20,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/4e/b5/721b8799b04bf9afe
 wheels = [
     { url = "https://files.pythonhosted.org/packages/db/3c/33bac158f8ab7f89b2e59426d5fe2e4f63f7ed25df84c036890172b412b5/cfgv-3.5.0-py2.py3-none-any.whl", hash = "sha256:a8dc6b26ad22ff227d2634a65cb388215ce6cc96bbcc5cfde7641ae87e8dacc0", size = 7445, upload-time = "2025-11-19T20:55:50.744Z" },
 ]
+
+[[package]]
+name = "codeql-analysis"
+version = "0.1.0"
+source = { editable = "codeql" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", specifier = ">=6.0" }]
 
 [[package]]
 name = "colorama"
@@ -299,6 +311,7 @@ source = { virtual = "." }
 
 [package.dev-dependencies]
 dev = [
+    { name = "codeql-analysis" },
     { name = "cr-checker" },
     { name = "monorepo-release" },
     { name = "pyfakefs" },
@@ -313,6 +326,7 @@ dev = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "codeql-analysis", editable = "codeql" },
     { name = "cr-checker", editable = "cr_checker" },
     { name = "monorepo-release", editable = "monorepo_release" },
     { name = "pyfakefs", specifier = ">=6.1.6" },
