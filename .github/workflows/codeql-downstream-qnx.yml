@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-name: Communication CodeQL variance experiment
+name: Communication LLVM variance validation
 
 on:
   workflow_dispatch:
@@ -27,9 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [llvm, qnx-804, qnx-805]
-        parallelism: [default, serial]
-        repetition: [1, 2, 3, 4]
+        variant: [llvm]
+        parallelism: [default]
+        repetition: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - name: Checkout experiment
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
