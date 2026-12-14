@@ -81,6 +81,18 @@ class EnsureLine:
 
 
 @dataclass(frozen=True)
+class AppendToLine:
+    """Append one whitespace-separated token to every line that matches a glob."""
+
+    path: Path
+    token: str
+    line_globs: tuple[str, ...]
+    line: str
+    comment_prefix: str | None = None
+    rationale: str | None = None
+
+
+@dataclass(frozen=True)
 class SyncManagedBlock:
     """Synchronize a policy-local text block bounded by exact marker lines."""
 
@@ -194,6 +206,7 @@ class EnsureBazelDependencyDevDependency:
 
 EnsureOperation = (
     EnsureLine
+    | AppendToLine
     | SyncManagedBlock
     | SynchronizeFile
     | RemoveFile

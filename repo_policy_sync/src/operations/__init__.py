@@ -28,6 +28,7 @@ from .ensure_bazel_dependency_dev_dependency import (
     EnsureBazelDependencyDevDependencyOperation,
 )
 from .ensure_line import EnsureLineOperation
+from .append_to_line import AppendToLineOperation
 from .ensure_github_ref import (
     EnsureExactGitHubRefOperation,
     EnsureMinimalGitHubRefOperation,
@@ -68,6 +69,7 @@ _HANDLERS: tuple[OperationHandler, ...] = (
     EnsureBazelDependencyOperation(),
     EnsureBazelDependencyDevDependencyOperation(),
     EnsureLineOperation(),
+    AppendToLineOperation(),
     EnsureExactGitHubRefOperation(),
     EnsureMinimalGitHubRefOperation(),
     EnsureMinimumVersionOperation(),

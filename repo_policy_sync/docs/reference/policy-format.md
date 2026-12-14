@@ -194,6 +194,40 @@ existing match; without one, it appends the line. A missing file is created.
 Globs use `*`, `?`, and `[...]` and match complete raw lines; comments and
 whitespace have no special meaning.
 
+### `append_to_line`
+
+```yaml
+- type: append_to_line
+  path: config.txt
+  token: extra
+  line_globs: ["targets: *"]
+  line: "targets: extra"
+  comment_prefix: "#"
+```
+
+Appends one whitespace-separated `token` to the end of every line that matches
+one of the `line_globs` and does not contain the token yet. The operation
+never removes or reorders content: `targets: a b` becomes
+`targets: a b extra`. A line that already has the token as a complete word is
+compliant; a longer word such as `extra-long` does not count. When no line
+matches, the operation appends `line` to the file. A missing file is created
+with `line`.
+
+Globs use `*`, `?`, and `[...]` and match complete raw lines. `line` must
+match one of the `line_globs` and contain `token`; otherwise each run would
+append it again.
+
+`comment_prefix` is optional. When it is set, lines that start with the prefix
+are never selected, and text after the prefix does not count as tokens. A
+selected line with an inline comment and no token is rejected, because a
+token appended after the comment would be part of the comment. Without
+`comment_prefix`, comments have no special meaning.
+
+For example, to add an owner to a `CODEOWNERS` rule and keep the other
+owners, use `path: .github/CODEOWNERS`, `token: "@my-org/admins"`,
+`line_globs: ["/.github/ *"]`, `line: "/.github/ @my-org/admins"`, and
+`comment_prefix: "#"`.
+
 ### `sync_managed_block`
 
 ```yaml
