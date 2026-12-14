@@ -19,12 +19,17 @@
   small sample project with known violations, a `testonly` helper and a
   deviation record. Each C++ target is analysed on its own and both together,
   with every toolchain in `TOOLCHAINS`: the S-CORE GCC 12 and 15 for x86_64
-  and aarch64, and LLVM. Each toolchain is a config in `e2e/.bazelrc`.
+  and aarch64, and LLVM. Each toolchain is a config in `e2e/.bazelrc`, with
+  the pattern of its compiler: the compiler report of every analysis lists
+  only that one. With the S-CORE GCC, the extraction check has to fail a run
+  whose tracer configuration does not see the compiler (CodeQL's own
+  matchers only) or whose extractor misses the system headers (a variant of
+  `bazel_launchers.lua`, like QNX `q++` before its correction).
   It needs Linux and Bazel and takes minutes per toolchain. CI runs one job per
   toolchain; run one locally with
   `uv run pytest codeql/tests/e2e/test_e2e.py -k score-gcc-12-x86_64`.
-  To add a toolchain, add its config, its `TOOLCHAINS` entry and its entry in
-  the CI matrix (`.github/workflows/tests.yml`).
+  To add a toolchain, add its config, its `TOOLCHAINS` entry with its compiler
+  pattern and its entry in the CI matrix (`.github/workflows/tests.yml`).
 - `downstream/`: downstream regression test, see below.
 
 ## Downstream regression test
@@ -56,7 +61,9 @@ shows up as a diff of the baselines.
   largest difference from the baseline in repeated local and CI runs, rounded
   up, and at least 2. Any difference is printed as a pytest warning;
   a failure prints it in the assertion message. A run must also report no
-  extraction error; only such a run rewrites a baseline.
+  extraction error, and its extraction report must list only compilers of
+  its toolchain (`COMPILERS`), so that a build that falls back to another
+  toolchain fails. Only such a run rewrites a baseline.
 
 | Module | Toolchain | Bazel config | Variance in runs | Tolerance |
 | --- | --- | --- | --- | --- |

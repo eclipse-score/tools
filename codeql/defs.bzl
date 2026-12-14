@@ -27,6 +27,8 @@ _CODING_STANDARDS_SOURCES = Label("@codeql_coding_standards//:cpp/common/src/qlp
 _MAIN = Label("//codeql:__main__.py")
 _LIBRARY = Label("//codeql")
 _TRACING_CONFIG = Label("//codeql:bazel_launchers.lua")
+_COMPILATIONS_QUERY = Label("//codeql:queries/ExtractedCompilations.ql")
+_QUERY_PACK = Label("//codeql:queries/qlpack.yml")
 _DEFAULT_CODESCANNING_CONFIG = Label("//codeql:config.yaml")
 _LINUX = Label("@platforms//os:linux")
 
@@ -96,6 +98,7 @@ def codeql_analysis(
         "--coding-standards-sources=$(rootpath {})".format(_CODING_STANDARDS_SOURCES),
         "--codescanning-config=$(rootpath {})".format(codescanning_config),
         "--extra-tracing-config=$(rootpath {})".format(_TRACING_CONFIG),
+        "--compilations-query=$(rootpath {})".format(_COMPILATIONS_QUERY),
         "--suite={}".format(suite),
     ]
     if coding_standards_config:
@@ -126,6 +129,8 @@ def codeql_analysis(
             _CODING_STANDARDS_SOURCES,
             codescanning_config,
             _TRACING_CONFIG,
+            _COMPILATIONS_QUERY,
+            _QUERY_PACK,
         ],
         tags = ["local", "manual"],
         target_compatible_with = [_LINUX],

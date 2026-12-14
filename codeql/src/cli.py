@@ -31,6 +31,7 @@ from pathlib import Path
 from .analysis import analyze_database
 from .coding_standards import recategorize_sarif, write_analysis_report
 from .database import create_database
+from .extraction import ExtractionError, check_extraction
 from .files import real_path
 from .options import Analysis, Phase, Run, Tools, TracedBuild
 from .sarif import normalize_sarif_rule_order
@@ -68,6 +69,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--coding-standards-sources",
         required=True,
         help="cpp/common/src/qlpack.yml of the coding-standards sources",
+    )
+    tools.add_argument(
+        "--compilations-query",
+        required=True,
+        help="Query that lists the compilations of the database",
     )
     parser.add_argument(
         "--codescanning-config",
@@ -181,6 +187,7 @@ def resolve(args: argparse.Namespace, workspace: Path, cwd: Path) -> Run:
         sarif_schema=real_path(args.sarif_schema),
         coding_standards_sources=real_path(args.coding_standards_sources),
         tracing_config=real_path(args.extra_tracing_config),
+        compilations_query=real_path(args.compilations_query),
     )
     build = TracedBuild(
         bazel=args.bazel,
@@ -227,15 +234,21 @@ def analyse(run: Run, database: Path) -> Path:
 
 
 def execute(run: Run, database: Path) -> None:
-    """Execute the phases of the run on a database directory."""
+    """Execute the phases of the run on a database directory.
+
+    A new database is checked at once against the compile actions of its
+    traced build: one that lacks their code is not analysed.
+    """
     if run.phase is not Phase.ANALYZE_DATABASE:
-        create_database(
+        actions = create_database(
             run.tools,
             run.build,
             run.analysis.codescanning_config,
             run.workspace,
             database,
         )
+        execroot = bazel_info(run.build.bazel, run.workspace, "execution_root")
+        check_extraction(run.tools, run.analysis, database, actions, execroot)
     if run.phase is Phase.CREATE_DATABASE:
         print(f"CodeQL database written to {database}")
     else:
@@ -243,7 +256,7 @@ def execute(run: Run, database: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the analysis as configured by the macro and the command line."""
+    """Run the analysis as configured by the macro and the command line; 1 if a check fails."""
     args = parse_args(sys.argv[1:] if argv is None else argv)
     run = resolve(
         args,
@@ -251,13 +264,21 @@ def main(argv: list[str] | None = None) -> int:
         cwd=Path(os.environ.get("BUILD_WORKING_DIRECTORY") or Path.cwd()),
     )
     run.analysis.output_dir.mkdir(parents=True, exist_ok=True)
-    if run.database:
-        run.database.parent.mkdir(parents=True, exist_ok=True)
-        execute(run, run.database)
+    try:
+        if run.database:
+            run.database.parent.mkdir(parents=True, exist_ok=True)
+            execute(run, run.database)
+        else:
+            # Not in /tmp: Bazel's linux-sandbox gives each action a private
+            # /tmp, so the traced compilations would not reach the database.
+            output_base = bazel_info(run.build.bazel, run.workspace, "output_base")
+            with tempfile.TemporaryDirectory(
+                prefix="codeql_db_", dir=output_base
+            ) as tmp:
+                execute(run, Path(tmp) / "db")
+    except ExtractionError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        exit_code = 1
     else:
-        # Not in /tmp: Bazel's linux-sandbox gives each action a private /tmp,
-        # so the traced compilations would not reach the database.
-        output_base = bazel_info(run.build.bazel, run.workspace, "output_base")
-        with tempfile.TemporaryDirectory(prefix="codeql_db_", dir=output_base) as tmp:
-            execute(run, Path(tmp) / "db")
-    return 0
+        exit_code = 0
+    return exit_code

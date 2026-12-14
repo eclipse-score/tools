@@ -76,6 +76,17 @@ class Toolchain(StrEnum):
     LLVM = "llvm"
 
 
+# The compilers that the extraction report may list per toolchain, as the
+# extractor mimicked them: the S-CORE GCC as its driver, QNX as the compiler
+# proper that qcc/q++ start, LLVM as its wrapper script or the clang inside it.
+# A build that falls back to another toolchain lists other compilers.
+COMPILERS = {
+    Toolchain.SCORE_GCC_12: r"_toolchain_pkg/bin/x86_64-unknown-linux-gnu-g(cc|\+\+)$",
+    Toolchain.QNX: r"/x86_64-pc-nto-qnx[^/]+/[^/]+/cc1(plus)?$",
+    Toolchain.LLVM: r"(/cc_wrapper\.sh|/clang-[0-9]+)$",
+}
+
+
 @dataclass(frozen=True)
 class Build:
     """How a module is built with one toolchain, and how far its findings may
@@ -343,6 +354,7 @@ def test_findings_match_the_baseline(module: Module, build: Build, tmp_path: Pat
     Given an S-CORE module, pinned to a commit, and a toolchain
     When the module is analysed with that toolchain
     Then the extraction reports no error
+    And only the compilers of the toolchain were extracted
     And the findings differ from the baseline by no more than the tolerance
     """
     import fcntl  # Linux only, like the test
@@ -370,9 +382,17 @@ def test_findings_match_the_baseline(module: Module, build: Build, tmp_path: Pat
     integrity_report = (
         output_dir / "analysis_reports" / "codeql" / "database_integrity_report.md"
     ).read_text()
+    extraction = json.loads(
+        (output_dir / "analysis_reports" / "codeql.extraction.json").read_text()
+    )
+    compilers = [compiler["path"] for compiler in extraction["compilers"]]
 
     # Then
     assert re.search(r"^ - 0 errors reported$", integrity_report, re.MULTILINE)
+    assert compilers
+    assert all(re.search(COMPILERS[build.toolchain], path) for path in compilers), (
+        f"not only {build.toolchain} compilers: {compilers}"
+    )
     # A baseline is only rewritten from a valid run.
     if os.environ.get(UPDATE_BASELINE) == "1":
         baseline.write_text("".join(f"{finding}\n" for finding in findings))

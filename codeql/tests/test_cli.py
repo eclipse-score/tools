@@ -33,6 +33,7 @@ TOOL_ARGS = [
         "coding-standards-sources",
         "codescanning-config",
         "extra-tracing-config",
+        "compilations-query",
     )
 ]
 

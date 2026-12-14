@@ -17,6 +17,8 @@ exports_files([
     "__main__.py",
     "bazel_launchers.lua",
     "config.yaml",
+    "queries/ExtractedCompilations.ql",
+    "queries/qlpack.yml",
 ])
 
 # The runnable target is created by the `codeql_analysis` macro (defs.bzl).

@@ -43,6 +43,8 @@ class Tools:
     coding_standards_sources: Path
     # Tracer configuration that extracts the compilations behind Bazel's launchers.
     tracing_config: Path
+    # Query that lists the compilations of a database.
+    compilations_query: Path
 
 
 @dataclass(frozen=True)
@@ -79,6 +81,15 @@ class Analysis:
     def sarif(self) -> Path:
         """The SARIF file of this analysis."""
         return self.output_dir / f"{self.output_prefix}.sarif"
+
+    @property
+    def extraction_report(self) -> Path:
+        """The report of the extraction check, next to the compliance reports."""
+        return (
+            self.output_dir
+            / "analysis_reports"
+            / f"{self.output_prefix}.extraction.json"
+        )
 
 
 @dataclass(frozen=True)

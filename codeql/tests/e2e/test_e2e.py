@@ -44,16 +44,29 @@ E2E = Path(__file__).resolve().parent
 SAMPLE = E2E / "sample"
 
 # The toolchains of the traced builds: their configs in .bazelrc, and the CI
-# matrix in .github/workflows/tests.yml. The S-CORE GCC is statically linked
-# and extracted through Bazel's action launcher. LLVM is dynamically linked,
-# started from a wrapper script and extracted by CodeQL itself.
-TOOLCHAINS = [
-    "score-gcc-12-x86_64",
-    "score-gcc-12-aarch64",
-    "score-gcc-15-x86_64",
-    "score-gcc-15-aarch64",
-    "llvm",
-]
+# matrix in .github/workflows/tests.yml. Each with the pattern of the only
+# compiler that the compiler report may list. The S-CORE GCC is statically
+# linked and extracted through Bazel's action launcher, as its driver. LLVM is
+# dynamically linked and extracted by CodeQL itself, as the wrapper script that
+# its actions start or as the clang inside it: whichever extraction comes
+# first records the compilation.
+TOOLCHAINS = {
+    "score-gcc-12-x86_64": r"_gcc_12_x86_64_toolchain_pkg/bin/x86_64-unknown-linux-gnu-g\+\+$",
+    "score-gcc-12-aarch64": r"_gcc_12_aarch64_toolchain_pkg/bin/aarch64-unknown-linux-gnu-g\+\+$",
+    "score-gcc-15-x86_64": r"_gcc_15_x86_64_toolchain_pkg/bin/x86_64-unknown-linux-gnu-g\+\+$",
+    "score-gcc-15-aarch64": r"_gcc_15_aarch64_toolchain_pkg/bin/aarch64-unknown-linux-gnu-g\+\+$",
+    "llvm": r"(/llvm_toolchain/bin/cc_wrapper\.sh|/bin/clang-[0-9]+)$",
+}
+
+# The tracer configuration of the analysis.
+BAZEL_LAUNCHERS = E2E.parents[1] / "bazel_launchers.lua"
+
+# A tracer configuration with CodeQL's own matchers only, without those of
+# bazel_launchers.lua: the tracer cannot see the statically linked S-CORE GCC.
+CODEQL_MATCHERS_ONLY = """
+function GetCompatibleVersions() return {'1.0.0'} end
+function RegisterExtraConfig() return {cpp = GetRegisteredMatchers('cpp')} end
+"""
 
 GOTO_RULE = "cpp/misra/goto-statement-should-not-be-used"
 UNION_RULE = "cpp/misra/union-keyword-used"
@@ -77,16 +90,29 @@ class Finding:
 
 
 @dataclass(frozen=True)
+class Compiler:
+    """One entry of the compiler report: a compiler and its number of compilations."""
+
+    path: str
+    compilations: int
+
+
+@dataclass(frozen=True)
 class Analysis:
     """The outputs of one `bazel run` of a `codeql_analysis` target.
 
     Attributes:
+        compilers: The compiler report.
+        checked_compile_actions: Number of compile actions of the traced build
+            that the extraction check compared with the database.
         findings: The results of the SARIF file.
         integrity_report: Text of the database integrity report, which lists
             the extracted files and the extraction errors.
         deviations_report: Text of the deviations report.
     """
 
+    compilers: list[Compiler]
+    checked_compile_actions: int
     findings: frozenset[Finding]
     integrity_report: str
     deviations_report: str
@@ -135,21 +161,17 @@ def read_findings(sarif: Path) -> frozenset[Finding]:
     return frozenset(findings)
 
 
-def analyse(target: str, toolchain: str, output_dir: Path) -> Analysis:
-    """Runs one `codeql_analysis` target of the sample module.
+def run_target(
+    target: str, toolchain: str, output_dir: Path, *args: str
+) -> subprocess.CompletedProcess[str]:
+    """Runs a `codeql_analysis` target of codeql/tests/e2e/BUILD with the toolchain's config and `args`.
 
-    Args:
-        target: Label of the target in codeql/tests/e2e/BUILD.
-        toolchain: Config of the toolchain in .bazelrc.
-        output_dir: Empty directory for the SARIF file and the reports.
-
-    Returns:
-        The outputs of the run.
+    The outputs go to `output_dir`; the result holds the standard error.
     """
     bazel = shutil.which("bazelisk") or shutil.which("bazel")
     if bazel is None:
         pytest.fail("Bazel (bazelisk) is required for the end-to-end test")
-    subprocess.run(
+    return subprocess.run(
         # The traced build uses the same Bazel executable as this run.
         [
             bazel,
@@ -159,19 +181,30 @@ def analyse(target: str, toolchain: str, output_dir: Path) -> Analysis:
             f"--output-dir={output_dir}",
             f"--bazel={bazel}",
             f"--build-config={toolchain}",
+            *args,
         ],
         cwd=E2E,
-        check=True,
+        stderr=subprocess.PIPE,
+        text=True,
     )
+
+
+def analyse(target: str, toolchain: str, output_dir: Path) -> Analysis:
+    """Runs a `codeql_analysis` target that has to succeed and reads its outputs."""
+    run = run_target(target, toolchain, output_dir)
+    assert run.returncode == 0, run.stderr
     reports = output_dir / "analysis_reports" / "codeql"
+    extraction = json.loads((reports.parent / "codeql.extraction.json").read_text())
     return Analysis(
+        compilers=[Compiler(**compiler) for compiler in extraction["compilers"]],
+        checked_compile_actions=extraction["checked_compile_actions"],
         findings=read_findings(output_dir / "codeql.sarif"),
         integrity_report=(reports / "database_integrity_report.md").read_text(),
         deviations_report=(reports / "deviations_report.md").read_text(),
     )
 
 
-@pytest.fixture(scope="module", params=TOOLCHAINS)
+@pytest.fixture(scope="module", params=list(TOOLCHAINS))
 def toolchain(request: pytest.FixtureRequest) -> str:
     """The toolchain of the analyses; every test runs once per toolchain."""
     return request.param
@@ -318,3 +351,70 @@ def test_no_run_has_extraction_errors(
         assert re.search(
             r"^ - 0 errors reported$", analysis.integrity_report, re.MULTILINE
         )
+
+
+def test_only_the_compiler_of_the_toolchain_is_extracted(
+    toolchain: str, production_alone: Analysis, testonly_alone: Analysis
+):
+    """
+    Given the sample, built with one toolchain
+    When the production target is analysed, and the testonly target with it
+    Then the compiler report lists only the compiler of the toolchain
+    And one compilation per compile action: production.cpp, then also test_helper.cpp
+    """
+    for analysis, compilations in ((production_alone, 1), (testonly_alone, 2)):
+        assert [c.compilations for c in analysis.compilers] == [compilations]
+        assert re.search(TOOLCHAINS[toolchain], analysis.compilers[0].path)
+        assert analysis.checked_compile_actions == compilations
+
+
+def launchers_without_system_headers() -> str:
+    """bazel_launchers.lua, but its extractor ignores the compiler's system include paths.
+
+    Like CodeQL with QNX q++ before the fix in bazel_launchers.lua: the
+    extractor cannot open headers that the compiler finds.
+    """
+    mimic = "extractor, '--mimic', compiler,"
+    config = BAZEL_LAUNCHERS.read_text()
+    assert config.count(mimic) == 1, f"{mimic!r} must occur once in {BAZEL_LAUNCHERS}"
+    return config.replace(mimic, f"{mimic} '-nostdinc', '-nostdinc++',")
+
+
+@pytest.mark.parametrize(
+    ("tracing_config", "gap"),
+    [
+        (CODEQL_MATCHERS_ONLY, "sample/production.cpp: not extracted"),
+        (
+            launchers_without_system_headers(),
+            "sample/production.cpp: extraction aborted: "
+            "cannot open source file 'cstdint'",
+        ),
+    ],
+    ids=["compiler-not-traced", "headers-not-found"],
+)
+def test_compilations_missing_from_the_database_fail_the_run(
+    toolchain: str, tmp_path: Path, tracing_config: str, gap: str
+):
+    """
+    Given a statically linked S-CORE GCC
+    And a tracer configuration that does not see it, or whose extractor misses
+      the compiler's system headers
+    When the production target is analysed
+    Then the run fails before the analysis and names the compilation and its gap
+    """
+    if not toolchain.startswith("score-gcc"):
+        pytest.skip("CodeQL itself traces the dynamically linked compiler")
+    config = tmp_path / "tracing_config.lua"
+    config.write_text(tracing_config)
+
+    run = run_target(
+        "//:codeql_production",
+        toolchain,
+        tmp_path,
+        f"--extra-tracing-config={config}",
+    )
+
+    assert run.returncode == 1, run.stderr
+    assert "lacks the code of 1 of 1 compile actions" in run.stderr
+    assert f"//sample:production {gap}" in run.stderr
+    assert not (tmp_path / "codeql.sarif").exists()

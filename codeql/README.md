@@ -26,7 +26,8 @@ CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding
 
 - **Traced build**: the database is created by tracing a real `bazel build` of
   the given targets. CodeQL sees every compile action (see
-  [Compilers](#compilers)), so rules across translation units work. Caches
+  [Compilers](#compilers)), so rules across translation units work, and the
+  run fails if one is missing ([Extraction check](#extraction-check)). Caches
   are bypassed for this build, so every action runs.
 - **Pinned and offline**: CodeQL bundle, coding-standards sources and the
   pre-compiled query packs of the coding-standards release are Bazel
@@ -127,6 +128,42 @@ see. Its limits:
 | LLVM (Linux) | ✅ Traced by CodeQL itself. |
 | QNX `qcc`/`q++` (SDP 8.0.4, 8.0.5) | ✅ Traced by CodeQL itself, with two corrections of compilations in `bazel_launchers.lua` for CodeQL bugs: `-nopipe`, which CodeQL's own configuration fails to add for `q++` ([github/codeql#23440](https://github.com/github/codeql/issues/23440)), and a libc++ macro that CodeQL's C++ front end needs ([github/codeql#23094](https://github.com/github/codeql/issues/23094)). Links run unchanged: in the SDP from qnx.com, `q++` is a symbolic link to `qcc`, and the tracer sees it as `qcc`, which links without the C++ standard library. Not in the end-to-end test, because the SDP needs credentials, but in the [downstream test](tests/README.md#downstream-regression-test). |
 
+### Extraction check
+
+A compiler that the tracer does not see, or whose code the extractor cannot
+follow, does not fail the build: its code is just missing from the database,
+and the analysis reports fewer findings. With QNX before the `q++`
+correction, for example, every compilation was in the database, but most were
+aborted at a header that the extractor could not find.
+
+After the traced build, the run therefore compares the database with the C/C++
+compile actions (`CppCompile`) that the build executed, from its build events
+(`--build_event_json_file`, `--build_event_publish_all_actions`). It fails
+before the analysis if, for a compile action that succeeded, the database
+holds no compilation of its source file (_not extracted_) or the extraction
+of that compilation was aborted (_extraction aborted_), e.g. on an `#include`
+that the extractor could not open, or because the extractor crashed. The
+message names the target, the source file and the cause. It also fails if
+the database holds no compilation, or if no compile action names its source
+file with `-c`, e.g. because the toolchain passes the arguments in a
+parameter file. Not checked are failed actions (`keep_going`) and compile
+actions without a C/C++ source file, such as header parsing or assembler.
+
+A passing check writes one line to the log. Its report,
+`analysis_reports/<output-prefix>.extraction.json`, next to the compliance
+reports, lists all missing compilations and every compiler whose
+compilations the database holds, with their number. A substitute compiler,
+such as the host compiler instead of the production one, shows up there.
+
+The paths are the ones the extractor mimicked, as the action names them: the
+S-CORE GCC as its driver, e.g.
+`external/<repository>_pkg/bin/x86_64-unknown-linux-gnu-g++`; LLVM as the
+wrapper script that its actions start, `external/<repository>/bin/cc_wrapper.sh`,
+or as the `clang-<version>` it starts, whichever is extracted first; and a
+dynamically linked GCC driver, such as QNX `q++`, as the compiler proper it
+starts (`cc1`, `cc1plus`). Compilers of exec tools built from source, e.g.
+code generators, appear, too.
+
 ## Architecture
 
 `codeql_analysis` creates a `py_binary` that runs `__main__.py` with the paths
@@ -142,12 +179,16 @@ flowchart LR
         analysis["analysis<br/>query pack"]
         coding_standards["coding_standards<br/>recategorizations, reports"]
         sarif["sarif<br/>normalization"]
+        extraction["extraction<br/>extraction check"]
+        build_events["build_events<br/>compile actions"]
     end
     lua["bazel_launchers.lua<br/>tracer configuration"] --> database
     cli --> database --> db[(CodeQL database)]
+    database --> build_events --> extraction
     cli --> analysis --> out[/"SARIF"/]
-    db --> analysis
-    cli --> coding_standards --> reports[/"analysis_reports/"/]
+    db --> extraction & analysis
+    cli --> extraction --> reports[/"analysis_reports/"/]
+    cli --> coding_standards --> reports
     cli --> sarif
 ```
 
@@ -159,6 +200,10 @@ flowchart LR
 | `analysis` | Query pack and suite, `codeql database analyze`. |
 | `coding_standards` | Guideline recategorizations and compliance reports. |
 | `sarif` | Sorts rules and artifacts for reproducible SARIF. |
+| `build_events` | Compile actions of the traced build, from its build events. |
+| `extraction` | Compares the new database with the compile actions; lists its compilers. |
+| `files` | Paths, YAML and the isolated environment of CodeQL commands. |
+| `../queries/` | Diagnostic queries, e.g. the compilations of the database. |
 
 The package is a uv workspace member for the unit tests and type checks only;
 it is not published as a wheel. Whether the analysis stays a nested
