@@ -272,6 +272,7 @@ def analyse(
 ) -> None:
     """Runs the analysis of the checked out module with the toolchain of `build`."""
     bazel = bazel_executable()
+    database = environment.get("COMMUNICATION_MEASUREMENT_DATABASE")
     subprocess.run(
         [
             bazel,
@@ -281,6 +282,7 @@ def analyse(
             f"//{PACKAGE}:codeql",
             "--",
             f"--output-dir={output_dir}",
+            *([f"--database={database}"] if database else []),
             # The traced build uses the same Bazel executable as this run.
             f"--bazel={bazel}",
             *(f"--build-config={config}" for config in build.build_configs),
