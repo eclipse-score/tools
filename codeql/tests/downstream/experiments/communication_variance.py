@@ -52,7 +52,9 @@ def compile_order(profile: Path) -> list[dict]:
     return sorted(actions, key=lambda action: action["start_us"])
 
 
-def measure(variant: str, parallelism: str, output: Path) -> None:
+def measure(
+    variant: str, parallelism: str, output: Path, database: Path | None
+) -> None:
     module = next(
         module for module in downstream.MODULES if module.name == "communication"
     )
@@ -61,6 +63,8 @@ def measure(variant: str, parallelism: str, output: Path) -> None:
     build = next(build for build in module.builds if build.toolchain == toolchain)
     workspace = downstream.CHECKOUTS / module.name
     environment = downstream.isolated_environment()
+    if database is not None:
+        environment["COMMUNICATION_MEASUREMENT_DATABASE"] = str(database.resolve())
     downstream.checkout(module, workspace, environment)
 
     baseline = downstream.BASELINES / f"communication-{toolchain}.txt"
@@ -122,5 +126,6 @@ if __name__ == "__main__":
     )
     parser.add_argument("--parallelism", choices=("default", "serial"), required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--database", type=Path)
     args = parser.parse_args()
-    measure(args.variant, args.parallelism, args.output)
+    measure(args.variant, args.parallelism, args.output, args.database)

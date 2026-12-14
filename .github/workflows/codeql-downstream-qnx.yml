@@ -14,6 +14,8 @@
 name: Communication LLVM variance with CodeQL 2.27.6
 
 on:
+  push:
+    branches: [ci/codeql-communication-db-2276]
   workflow_dispatch:
 
 permissions:
@@ -68,12 +70,31 @@ jobs:
           uv run --locked python codeql/tests/downstream/experiments/communication_variance.py
           --variant "$VARIANT" --parallelism "$PARALLELISM"
           --output "$RUNNER_TEMP/measurement.json"
+          --database "$GITHUB_WORKSPACE/experiment-db"
+
+      - name: Package finalized database
+        if: always()
+        run: |
+          if [[ -d experiment-db/db-cpp && -f experiment-db/src.zip ]]; then
+            # Keep the queryable dataset and source archive. Tracing logs and caches are large.
+            tar -C experiment-db -cf "$RUNNER_TEMP/database.tar" \
+              codeql-database.yml db-cpp src.zip
+          fi
 
       - name: Upload measurements
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: measurement-${{ matrix.variant }}-${{ matrix.parallelism }}-${{ matrix.repetition }}
-          path: ${{ runner.temp }}/measurement.json
+          path: |
+            ${{ runner.temp }}/measurement.json
+            ${{ runner.temp }}/analysis/codeql.sarif
+
+      - name: Upload CodeQL database
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: database-${{ matrix.variant }}-${{ matrix.parallelism }}-${{ matrix.repetition }}
+          path: ${{ runner.temp }}/database.tar
           if-no-files-found: warn
           retention-days: 7
