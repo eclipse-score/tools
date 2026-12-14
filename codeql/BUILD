@@ -11,8 +11,21 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
+load("@rules_python//python:defs.bzl", "py_library")
+
 exports_files([
+    "__main__.py",
     "bazel_launchers.lua",
-    "codeql_analysis.py",
     "config.yaml",
 ])
+
+# The runnable target is created by the `codeql_analysis` macro (defs.bzl).
+py_library(
+    name = "codeql",
+    srcs = ["__init__.py"] + glob(["src/*.py"]),
+    # Makes `codeql.src` importable from the repository root, also as an
+    # external repository.
+    imports = [".."],
+    visibility = ["//visibility:public"],
+    deps = ["@score_tools_codeql_pip//pyyaml"],
+)

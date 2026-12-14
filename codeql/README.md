@@ -127,6 +127,45 @@ see. Its limits:
 | LLVM (Linux) | ✅ Traced by CodeQL itself. |
 | QNX `qcc`/`q++` (SDP 8.0.4, 8.0.5) | ✅ Traced by CodeQL itself, with two corrections of compilations in `bazel_launchers.lua` for CodeQL bugs: `-nopipe`, which CodeQL's own configuration fails to add for `q++` ([github/codeql#23440](https://github.com/github/codeql/issues/23440)), and a libc++ macro that CodeQL's C++ front end needs ([github/codeql#23094](https://github.com/github/codeql/issues/23094)). Links run unchanged: in the SDP from qnx.com, `q++` is a symbolic link to `qcc`, and the tracer sees it as `qcc`, which links without the C++ standard library. Not in the end-to-end test, because the SDP needs credentials, but in the [downstream test](tests/README.md#downstream-regression-test). |
 
+## Architecture
+
+`codeql_analysis` creates a `py_binary` that runs `__main__.py` with the paths
+of the pinned tools as arguments. `bazel run` executes it in the calling
+workspace; it calls Bazel again for the traced build.
+
+```mermaid
+flowchart LR
+    macro["defs.bzl<br/>codeql_analysis"] -->|tool paths| cli
+    subgraph src["src/"]
+        cli["cli<br/>arguments, options, phases"]
+        database["database<br/>traced bazel build"]
+        analysis["analysis<br/>query pack"]
+        coding_standards["coding_standards<br/>recategorizations, reports"]
+        sarif["sarif<br/>normalization"]
+    end
+    lua["bazel_launchers.lua<br/>tracer configuration"] --> database
+    cli --> database --> db[(CodeQL database)]
+    cli --> analysis --> out[/"SARIF"/]
+    db --> analysis
+    cli --> coding_standards --> reports[/"analysis_reports/"/]
+    cli --> sarif
+```
+
+| Module | Responsibility |
+| --- | --- |
+| `cli` | Parses the arguments, resolves them into `options`, runs the phases. |
+| `options` | Resolved options of a run: tools, traced build, analysis. |
+| `database` | `codeql database init` with the tracer configuration, deviations, traced `bazel build`, `finalize`. |
+| `analysis` | Query pack and suite, `codeql database analyze`. |
+| `coding_standards` | Guideline recategorizations and compliance reports. |
+| `sarif` | Sorts rules and artifacts for reproducible SARIF. |
+
+The package is a uv workspace member for the unit tests and type checks only;
+it is not published as a wheel. Whether the analysis stays a nested
+`bazel run` or becomes a launcher outside Bazel is open, see the
+[next steps](https://github.com/eclipse-score/tools/issues/88#issuecomment-7395490779)
+of the decision record.
+
 ## Updating the pins
 
 The CodeQL bundle, `CODEQL_CODING_STANDARDS_VERSION` and the pack sha256 in

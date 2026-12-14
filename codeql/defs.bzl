@@ -24,10 +24,10 @@ _ANALYSIS_REPORT = Label("@codeql_coding_standards//:analysis_report")
 _CODING_STANDARDS_SCHEMA = Label("@codeql_coding_standards//:schemas/coding-standards-schema-1.0.0.json")
 _SARIF_SCHEMA = Label("@codeql_coding_standards//:schemas/sarif-schema-2.1.0.json")
 _CODING_STANDARDS_SOURCES = Label("@codeql_coding_standards//:cpp/common/src/qlpack.yml")
-_SCRIPT = Label("//codeql:codeql_analysis.py")
+_MAIN = Label("//codeql:__main__.py")
+_LIBRARY = Label("//codeql")
 _TRACING_CONFIG = Label("//codeql:bazel_launchers.lua")
 _DEFAULT_CODESCANNING_CONFIG = Label("//codeql:config.yaml")
-_PYYAML = Label("@score_tools_codeql_pip//pyyaml")
 _LINUX = Label("@platforms//os:linux")
 
 def codeql_analysis(
@@ -110,8 +110,8 @@ def codeql_analysis(
 
     py_binary(
         name = name,
-        srcs = [_SCRIPT],
-        main = _SCRIPT,
+        srcs = [_MAIN],
+        main = _MAIN,
         python_version = "3.12",
         args = args,
         data = [
@@ -130,6 +130,6 @@ def codeql_analysis(
         tags = ["local", "manual"],
         target_compatible_with = [_LINUX],
         visibility = visibility,
-        deps = [_PYYAML] + kwargs.pop("deps", []),
+        deps = [_LIBRARY] + kwargs.pop("deps", []),
         **kwargs
     )
