@@ -1,0 +1,97 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+
+# Runs one module and toolchain of the CodeQL downstream test
+# (codeql/tests/README.md) in a checkout of this repository. Used by
+# tests.yml and codeql-downstream-qnx.yml.
+name: CodeQL downstream test
+description: Analyse one S-CORE module with one toolchain and compare the findings with its baseline.
+
+inputs:
+  module:
+    description: Module of the downstream test, e.g. baselibs
+    required: true
+
+  toolchain:
+    description: Toolchain of the downstream test, e.g. score-gcc-12-x86_64
+    required: true
+
+  update-baseline:
+    description: Rewrite the baseline with the findings of the run instead of comparing them
+    default: "false"
+
+  save-caches:
+    description: >-
+      Save Bazelisk's and Bazel's repository cache (true or false). Only for
+      trusted code on main: a pull_request_target run would save into main's
+      scope. The repository cache of QNX is never saved, its SDP is proprietary.
+    default: "false"
+
+  qnx-license:
+    description: Base64-encoded QNX license, for QNX
+    default: ""
+
+  qnx-user:
+    description: qnx.com user, for QNX
+    default: ""
+
+  qnx-password:
+    description: qnx.com password, for QNX
+    default: ""
+
+  qnx-sdp-token:
+    description: GitHub token with read access to eclipse-score/qnx_sdp_pkg, for QNX
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: ⚙️ Setup uv
+      uses: astral-sh/setup-uv@v7
+
+    - name: Setup Bazel caches
+      # Keeps the downloads (CodeQL, toolchains) between runs. The modules have
+      # their own output bases, and the traced build bypasses the disk cache.
+      uses: eclipse-score/cicd-actions/setup-bazel-cache@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-bazel-cache/v0.2.0
+      with:
+        disk-cache-key: codeql_downstream_${{ inputs.module }}_${{ inputs.toolchain }}
+        disk-cache-save: false
+        external-cache-restore: false
+        external-cache-save: false
+        bazelisk-cache-save: ${{ inputs.save-caches }}
+        repository-cache-save: ${{ inputs.save-caches == 'true' && inputs.toolchain != 'qnx-x86_64' && 'auto' || 'false' }}
+
+    - name: Setup QNX SDP usage
+      if: inputs.toolchain == 'qnx-x86_64'
+      # Writes the license to /opt/score_qnx/license, where the S-CORE QNX
+      # toolchain expects it, and the qnx.com credentials to ~/.netrc.
+      uses: eclipse-score/cicd-actions/setup-qnx-sdp@d8f1ca7808fe21b755ef3277d3581a1d57dec15f # setup-qnx-sdp/v0.0.0
+      with:
+        qnx-license: ${{ inputs.qnx-license }}
+        qnx-user: ${{ inputs.qnx-user }}
+        qnx-password: ${{ inputs.qnx-password }}
+        qnx-license-dir: /opt/score_qnx/license
+        # The modules bring their own credential helpers.
+        qnx-credential-helper: ""
+
+    - name: Run the CodeQL downstream test
+      shell: bash
+      env:
+        CODEQL_UPDATE_BASELINE: ${{ inputs.update-baseline == 'true' && '1' || '' }}
+        # The S-CORE QNX toolchain downloads the SDP 8.0.5 from the private
+        # releases of eclipse-score/qnx_sdp_pkg with this token. Other
+        # toolchains run the modules' code without it.
+        GH_TOKEN: ${{ inputs.toolchain == 'qnx-x86_64' && inputs.qnx-sdp-token || '' }}
+      run: >-
+        uv run --locked pytest
+        "codeql/tests/downstream/test_downstream.py::test_findings_match_the_baseline[${{ inputs.module }}-${{ inputs.toolchain }}]"

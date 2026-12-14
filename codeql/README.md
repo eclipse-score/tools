@@ -125,7 +125,7 @@ see. Its limits:
 | --- | --- |
 | S-CORE GCC 12 and 15 (Linux x86_64, aarch64) | ✅ Statically linked, extracted through the Bazel action launcher. |
 | LLVM (Linux) | ✅ Traced by CodeQL itself. |
-| QNX `qcc`/`q++` (SDP 8.0.4, 8.0.5) | ✅ Traced by CodeQL itself, with two corrections of compilations in `bazel_launchers.lua` for CodeQL bugs: `-nopipe`, which CodeQL's own configuration fails to add for `q++` ([github/codeql#23440](https://github.com/github/codeql/issues/23440)), and a libc++ macro that CodeQL's C++ front end needs ([github/codeql#23094](https://github.com/github/codeql/issues/23094)). Links run unchanged: in the SDP from qnx.com, `q++` is a symbolic link to `qcc`, and the tracer sees it as `qcc`, which links without the C++ standard library. Not in the end-to-end test: the SDP needs credentials. |
+| QNX `qcc`/`q++` (SDP 8.0.4, 8.0.5) | ✅ Traced by CodeQL itself, with two corrections of compilations in `bazel_launchers.lua` for CodeQL bugs: `-nopipe`, which CodeQL's own configuration fails to add for `q++` ([github/codeql#23440](https://github.com/github/codeql/issues/23440)), and a libc++ macro that CodeQL's C++ front end needs ([github/codeql#23094](https://github.com/github/codeql/issues/23094)). Links run unchanged: in the SDP from qnx.com, `q++` is a symbolic link to `qcc`, and the tracer sees it as `qcc`, which links without the C++ standard library. Not in the end-to-end test, because the SDP needs credentials, but in the [downstream test](tests/README.md#downstream-regression-test). |
 
 ## Updating the pins
 
@@ -139,4 +139,6 @@ standards scripts are locked in `third_party/requirements_lock.txt`
 `tools/tracer/base.lua` of the bundle, and needs CodeQL 2.16.0 or newer. It
 also relies on how Bazel passes the action's command to its launchers. The
 end-to-end test checks both with the S-CORE GCC 12 and 15 and with LLVM, under
-`linux-sandbox`; run it after updating the bundle or Bazel.
+`linux-sandbox`; run it after updating the bundle or Bazel. The
+[downstream test](tests/README.md#downstream-regression-test) shows how an
+update changes the findings on real S-CORE modules.

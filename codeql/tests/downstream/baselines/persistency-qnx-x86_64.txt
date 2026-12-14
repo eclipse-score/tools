@@ -1,0 +1,94 @@
+cpp/misra/avoid-program-terminating-functions  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:154:9
+cpp/misra/avoid-program-terminating-functions  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:197:9
+cpp/misra/avoid-program-terminating-functions  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:241:9
+cpp/misra/avoid-program-terminating-functions  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:252:9
+cpp/misra/avoid-program-terminating-functions  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:268:9
+cpp/misra/avoid-program-terminating-functions  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:39:9
+cpp/misra/avoid-program-terminating-functions  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:50:9
+cpp/misra/avoid-program-terminating-functions  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:61:9
+cpp/misra/avoid-program-terminating-functions  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:76:5
+cpp/misra/missing-catch-all-exception-handler-in-main  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:247:5
+cpp/misra/no-c-style-or-functional-casts  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:158:45
+cpp/misra/no-c-style-or-functional-casts  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:159:47
+cpp/misra/no-c-style-or-functional-casts  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:160:45
+cpp/misra/no-c-style-or-functional-casts  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:161:47
+cpp/misra/no-c-style-or-functional-casts  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:201:36
+cpp/misra/no-c-style-or-functional-casts  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:202:36
+cpp/misra/no-c-style-or-functional-casts  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:203:37
+cpp/misra/no-c-style-or-functional-casts  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:204:37
+cpp/misra/no-signedness-change-from-promotion  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:82:36
+cpp/misra/no-signedness-change-from-promotion  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:82:47
+cpp/misra/no-signedness-change-from-promotion  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:88:36
+cpp/misra/no-signedness-change-from-promotion  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:88:47
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_config_parser_impl.cpp:257:50  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_config_parser_impl.cpp:287:47  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_helper.cpp:113:18  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_helper.cpp:144:33  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_helper.cpp:231:25  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_helper.cpp:371:33  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_helper.cpp:451:6
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_helper.cpp:514:25  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_helper.cpp:529:13  (3 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/internal/kvs_instance_registry.cpp:30:21
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:107:25  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:1104:23  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:265:41  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:278:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:288:25  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:301:25  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:312:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:335:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:357:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:379:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:399:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:491:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:49:25  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:551:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:585:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:732:23  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:784:40  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:810:23  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:888:23
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:931:23  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs.cpp:988:21  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs_builder.cpp:164:37  (3 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs_value.cpp:32:0  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs_value.cpp:39:0  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs_value.cpp:43:0  (2 alerts)
+cpp/misra/noexcept-function-should-not-propagate-to-the-caller  score/kvs/kvs_value.cpp:47:0  (2 alerts)
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_config_parser_impl.cpp:305:33
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_config_parser_impl.cpp:305:43
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_config_parser_impl.cpp:307:29
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_config_parser_impl.cpp:359:38
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_config_parser_impl.cpp:359:51
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_config_parser_impl.cpp:359:61
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:157:46
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:157:56
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:340:38
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:340:51
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:340:61
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:361:106
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:361:38
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:361:96
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:419:32
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/internal/kvs_helper.cpp:419:42
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:1066:37
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:1066:47
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:1068:42
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:331:77
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:331:87
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:413:23
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:413:33
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:522:23
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:522:33
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:897:27
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:897:37
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:898:40
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:979:12
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs.cpp:979:22
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs_builder.cpp:267:28
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs_builder.cpp:267:38
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs_builder.cpp:268:28
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/kvs_builder.cpp:268:38
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:52:12
+cpp/misra/object-used-while-in-potentially-moved-from-state  score/kvs/rust_kvs_tool/tests/cpp_test_utility/main.cpp:52:22

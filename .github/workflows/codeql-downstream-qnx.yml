@@ -1,0 +1,94 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+
+# The QNX jobs of the CodeQL downstream test (codeql/tests/README.md). They need
+# the QNX secrets, so they follow the QNX pattern of eclipse-score/cicd-workflows
+# (bazel-qnx.md): internal PRs on pull_request, fork and Dependabot PRs on
+# pull_request_target, forks only after approval.
+name: CodeQL downstream (QNX)
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  workflow_dispatch:
+
+# A new PR revision cancels pending approval or execution of the previous one.
+# Each PR event has its own group so the skipped event cannot cancel the other.
+concurrency:
+  group: qnx-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  codeql_downstream:
+    name: codeql_downstream (${{ matrix.module }}, qnx-x86_64)
+
+    # Internal PRs run on pull_request. Fork PRs need approval and PRs opened by
+    # Dependabot receive no Actions secrets on pull_request, so both run on
+    # pull_request_target. The other PR event skips this job.
+    if: >-
+      !github.event.pull_request ||
+      (github.event_name == 'pull_request_target') ==
+      (github.event.pull_request.head.repo.full_name != github.repository ||
+       github.event.pull_request.user.login == 'dependabot[bot]')
+
+    # Fork PRs wait until a committer approves the linked head commit. The
+    # environment holds no secrets.
+    environment:
+      name: >-
+        ${{ github.event_name == 'pull_request_target' &&
+            github.event.pull_request.head.repo.full_name != github.repository &&
+            'workflow-approval' || '' }}
+      url: >-
+        ${{ github.event_name == 'pull_request_target' &&
+            github.event.pull_request.head.repo.full_name != github.repository &&
+            format('{0}/{1}/commit/{2}', github.server_url,
+                   github.event.pull_request.head.repo.full_name,
+                   github.event.pull_request.head.sha) || '' }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [baselibs, communication, persistency]
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # pull_request_target runs in the context of the base branch; check
+          # out the PR's head commit, which a committer approved for forks.
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          allow-unsafe-pr-checkout: ${{ github.event_name == 'pull_request_target' }}
+
+      - name: Run the CodeQL downstream test
+        # Saves no cache: the QNX SDP is proprietary, and a PR's code must not
+        # write caches that main reads.
+        uses: ./.github/actions/codeql-downstream
+        with:
+          module: ${{ matrix.module }}
+          toolchain: qnx-x86_64
+          qnx-license: ${{ secrets.SCORE_QNX_LICENSE }}
+          qnx-user: ${{ secrets.SCORE_QNX_USER }}
+          qnx-password: ${{ secrets.SCORE_QNX_PASSWORD }}
+          qnx-sdp-token: ${{ secrets.SCORE_BOT_QNX_PKG_PAT }}
