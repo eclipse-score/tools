@@ -151,7 +151,7 @@ MODULES = (
                 Toolchain.QNX,
                 build_configs=("qnx_x86_64",),
                 host_paths=(QNX_LICENSE,),
-                tolerance=3,
+                tolerance=39,
             ),
             # communication uses its LLVM toolchain, with a Ubuntu 24.04
             # sysroot, only for coverage and the sanitizers; this is their
@@ -161,7 +161,7 @@ MODULES = (
                 bazel_args=(
                     "--extra_toolchains=@llvm_toolchain//:cc-toolchain-x86_64-linux",
                 ),
-                tolerance=53,
+                tolerance=83,
             ),
         ),
     ),

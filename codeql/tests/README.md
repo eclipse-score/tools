@@ -52,8 +52,8 @@ shows up as a diff of the baselines.
   first compilation that reaches it, and Bazel's order varies. Each build
   therefore has a `tolerance`: the number of baseline lines, added plus
   removed, by which a run may differ without failing. It is 1.5 times the
-  largest difference from the baseline in at least five identical runs,
-  rounded up, and at least 2. Any difference is printed as a pytest warning;
+  largest difference from the baseline in repeated local and CI runs, rounded
+  up, and at least 2. Any difference is printed as a pytest warning;
   a failure prints it in the assertion message. A run must also report no
   extraction error; only such a run rewrites a baseline.
 
@@ -63,8 +63,8 @@ shows up as a diff of the baselines.
 | baselibs | `qnx-x86_64` | `score-qnx-x86_64-sdp_8.0.5` | 0 | 2 |
 | baselibs | `llvm` | none for builds; the flags of `coverage:llvm_cov` | 0–2 | 3 |
 | communication | `score-gcc-12-x86_64` | `linux_x64_gcc_12` | 0–41 | 62 |
-| communication | `qnx-x86_64` (SDP 8.0.4) | `qnx_x86_64` | 0–2 | 3 |
-| communication | `llvm` | none; the toolchain flag of its sanitizer configs | 0–35 | 53 |
+| communication | `qnx-x86_64` (SDP 8.0.4) | `qnx_x86_64` | 0–26 | 39 |
+| communication | `llvm` | none; the toolchain flag of its sanitizer configs | 0–55 | 83 |
 | persistency | `score-gcc-12-x86_64` | `score-linux-x86_64` | 0 | 2 |
 | persistency | `qnx-x86_64` (SDP 8.0.5) | `score-qnx-x86_64` | 0 | 2 |
 | persistency | `llvm` | `codeql` | 0–16 | 24 |
