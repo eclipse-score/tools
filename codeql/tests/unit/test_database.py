@@ -46,6 +46,7 @@ def test_traced_build_bypasses_caches_and_forwards_tracer_environment():
         {"SEMMLE_PRELOAD_libtrace": "x", "LD_PRELOAD": "y"},
         Path("/tmp/db"),
         "42",
+        Path("/tmp/events.json"),
     )
 
     # Then every action runs locally, traced, and writes to the database
@@ -59,6 +60,8 @@ def test_traced_build_bypasses_caches_and_forwards_tracer_environment():
         < command.index("--config=qnx")
         < command.index("--jobs=4")
         < command.index("--remote_executor=")
+        < command.index("--build_event_json_file=/tmp/events.json")
+        < command.index("--build_event_publish_all_actions")
     )
     assert command[-5:] == [
         "--action_env=LD_PRELOAD",
@@ -76,7 +79,9 @@ def test_production_targets_skip_incompatible_ones_and_keep_going_is_optional():
     build = traced_build(include_testonly=False, keep_going=True)
 
     # When the build command is created
-    command = bazel_build_command(build, ["//a:x"], {}, Path("/tmp/db"), "42")
+    command = bazel_build_command(
+        build, ["//a:x"], {}, Path("/tmp/db"), "42", Path("/tmp/events.json")
+    )
 
     # Then incompatible explicit targets are skipped and failures tolerated
     assert "--skip_incompatible_explicit_targets" in command

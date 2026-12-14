@@ -256,15 +256,18 @@ def execute(run: Run, database: Path) -> None:
     """Execute the phases of the run on a database directory."""
     # Reports a misspelled suite before the build, which can take long.
     resolve_suites(run.tools, run.analysis)
+    actions = None
+    execroot = None
     if run.phase is not Phase.ANALYZE_DATABASE:
-        create_database(
+        actions = create_database(
             run.tools,
             run.build,
             run.analysis.codescanning_config,
             run.workspace,
             database,
         )
-    check_extraction(run.tools, run.analysis, database)
+        execroot = bazel_info(run.build.bazel, run.workspace, "execution_root")
+    check_extraction(run.tools, run.analysis, database, actions, execroot)
     if run.phase is Phase.CREATE_DATABASE:
         print(f"CodeQL database written to {database}")
     else:

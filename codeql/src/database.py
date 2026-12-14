@@ -15,7 +15,8 @@
 CodeQL's tracer is injected into every process of the build (`LD_PRELOAD`).
 It extracts dynamically linked compilers itself; the tracer configuration
 `bazel_launchers.lua` adds the statically linked ones through Bazel's action
-launchers. The database holds what Bazel compiles.
+launchers. The database holds what Bazel compiles; the build events of the
+traced build tell what that was (see `extraction`).
 """
 
 from __future__ import annotations
@@ -25,8 +26,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
+from .build_events import CompileAction, compile_actions
 from .options import Tools, TracedBuild
 
 # Forces the traced build to execute every action, a cache hit would not be traced.
@@ -55,12 +58,13 @@ def bazel_build_command(
     tracer_env: dict[str, str],
     database: Path,
     seed: str,
+    build_events: Path,
 ) -> list[str]:
     """Command line of the traced build.
 
     The tracer variables are forwarded into the actions, the database is
     writable from inside the sandbox, and `seed` changes the action keys, so no
-    earlier result is reused.
+    earlier result is reused. Every executed action goes to `build_events`.
     """
     return [
         build.bazel,
@@ -77,6 +81,9 @@ def bazel_build_command(
         *build.bazel_args,
         # Remote workers have neither the tracer nor the database.
         "--remote_executor=",
+        # After `bazel_args`, which must not turn them off.
+        f"--build_event_json_file={build_events}",
+        "--build_event_publish_all_actions",
         *(f"--action_env={key}" for key in sorted(tracer_env)),
         "--",
         *targets,
@@ -130,10 +137,11 @@ def create_database(
     codescanning_config: Path,
     workspace: Path,
     database: Path,
-) -> None:
+) -> list[CompileAction]:
     """Create and finalize the database of a traced build, overwriting `database`.
 
-    A failed build fails the run, unless `keep_going` is set.
+    A failed build fails the run, unless `keep_going` is set. Returns the
+    compile actions that the build executed.
     """
     targets = build_targets(build, workspace)
     subprocess.run(
@@ -168,16 +176,24 @@ def create_database(
     )
 
     seed = datetime.datetime.now().strftime("%Y%m%d%H%M%S%f")
-    command = bazel_build_command(build, targets, tracer_env, database, seed)
-    returncode = subprocess.run(command, env=env, cwd=workspace).returncode
-    if returncode and not build.keep_going:
-        raise subprocess.CalledProcessError(returncode, command)
-    elif returncode:
-        print(
-            f"WARNING: traced build exited with {returncode}; analysing what was built",
-            file=sys.stderr,
+    with tempfile.TemporaryDirectory(prefix="codeql_build_events_") as tmp:
+        build_events = Path(tmp) / "build_events.json"
+        command = bazel_build_command(
+            build, targets, tracer_env, database, seed, build_events
         )
+        returncode = subprocess.run(command, env=env, cwd=workspace).returncode
+        # Without build events, Bazel stopped before the build, e.g. on an
+        # unknown option; keep_going does not help then.
+        if returncode and (not build.keep_going or not build_events.exists()):
+            raise subprocess.CalledProcessError(returncode, command)
+        elif returncode:
+            print(
+                f"WARNING: traced build exited with {returncode}; analysing what was built",
+                file=sys.stderr,
+            )
+        actions = compile_actions(build_events)
 
     subprocess.run(
         [tools.codeql, "database", "finalize", "-j=0", "--", database], check=True
     )
+    return actions

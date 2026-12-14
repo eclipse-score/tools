@@ -417,6 +417,38 @@ def test_extraction_error_fails_before_analysis(
     assert not (tmp_path / "codeql.sarif").exists()
 
 
+@pytest.mark.parametrize("build_config", ["score-gcc-12-x86_64"])
+def test_untraced_compiler_fails_before_analysis(tmp_path: Path, build_config: str):
+    """A successful build must fail analysis if its compiler was not traced."""
+    bazel = shutil.which("bazelisk") or shutil.which("bazel")
+    if bazel is None:
+        pytest.fail("Bazel (bazelisk) is required for the end-to-end test")
+    tracer = tmp_path / "tracer.lua"
+    tracer.write_text(
+        "function GetCompatibleVersions() return {'1.0.0'} end\n"
+        "function RegisterExtraConfig() return {cpp = GetRegisteredMatchers('cpp')} end\n"
+    )
+    run = subprocess.run(
+        [
+            bazel,
+            "run",
+            "//:codeql_production",
+            "--",
+            f"--output-dir={tmp_path}",
+            f"--bazel={bazel}",
+            f"--build-config={build_config}",
+            f"--extra-tracing-config={tracer}",
+        ],
+        cwd=E2E,
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode != 0, run.stderr
+    assert "The database is missing" in run.stderr
+    assert "production.cpp" in run.stderr
+    assert not (tmp_path / "codeql.sarif").exists()
+
+
 def test_the_sarif_has_sorted_rules_and_artifacts_with_valid_references(
     production_alone: Analysis,
     testonly_alone: Analysis,
