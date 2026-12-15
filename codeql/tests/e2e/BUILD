@@ -33,3 +33,13 @@ codeql_analysis(
     name = "codeql_all",
     targets = ["//sample/..."],
 )
+
+# The production target against MISRA C++ and CERT C++ together.
+codeql_analysis(
+    name = "codeql_two_standards",
+    suites = [
+        "misra-cpp:misra-cpp-default",
+        "cert-cpp:cert-cpp-default",
+    ],
+    targets = ["//sample:production"],
+)

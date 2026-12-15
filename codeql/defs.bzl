@@ -15,7 +15,13 @@
 load("@rules_python//python:defs.bzl", "py_binary")
 
 _CODEQL = Label("@codeql_bundle//:cli")
+# The pre-compiled packs of the coding-standards release, by pack name:
+# their files and their qlpack.yml.
 _PACKS = {
+    "autosar-cpp": (Label("@codeql_autosar_cpp_pack//:pack"), Label("@codeql_autosar_cpp_pack//:pack/qlpack.yml")),
+    "cert-c": (Label("@codeql_cert_c_pack//:pack"), Label("@codeql_cert_c_pack//:pack/qlpack.yml")),
+    "cert-cpp": (Label("@codeql_cert_cpp_pack//:pack"), Label("@codeql_cert_cpp_pack//:pack/qlpack.yml")),
+    "misra-c": (Label("@codeql_misra_c_pack//:pack"), Label("@codeql_misra_c_pack//:pack/qlpack.yml")),
     "misra-cpp": (Label("@codeql_misra_cpp_pack//:pack"), Label("@codeql_misra_cpp_pack//:pack/qlpack.yml")),
 }
 _PROCESS_CONFIG = Label("@codeql_coding_standards//:process_coding_standards_config")
@@ -39,8 +45,7 @@ def codeql_analysis(
         bazel_args = [],
         include_testonly = False,
         keep_going = False,
-        pack = "misra-cpp",
-        suite = "codeql-suites/misra-cpp-default.qls",
+        suites = ["misra-cpp:misra-cpp-default"],
         coding_standards_config = None,
         codescanning_config = None,
         visibility = None,
@@ -65,14 +70,16 @@ def codeql_analysis(
             with `bazel query`: test code is not production code.
         keep_going: Build with `--keep_going` and analyse what was built even
             if some targets fail; the database integrity report shows the result.
-        pack: Pre-compiled coding-standards pack; currently only "misra-cpp".
-        suite: Query suite inside the pack.
+        suites: Query suites as `<pack>:<suite>`, e.g. `"cert-cpp:cert-cpp-l1"`,
+            run together on one database. Packs: autosar-cpp, cert-c, cert-cpp,
+            misra-c, misra-cpp; a suite is a file of the pack's
+            `codeql-suites/`, without `.qls` (see "Rule sets" in the README).
         coding_standards_config: Workspace-relative path of the
             `coding-standards.yml` whose guideline recategorizations are applied
             to the SARIF. Deviations are picked up from every
             `coding-standards.yml` in the workspace regardless.
         codescanning_config: Label of a CodeQL code scanning config; its
-            `query-filters` are applied to the pack suite. Defaults to excluding
+            `query-filters` apply to the queries of all suites. Defaults to excluding
             `exclude-from-incremental` queries.
         visibility: Visibility of the target.
         **kwargs: Passed to the underlying py_binary.
@@ -81,15 +88,20 @@ def codeql_analysis(
     `--output-prefix`, `--sarif-category`, `--database`, `--phase`,
     `--query-spec` or further `--target`/`--build-config`.
     """
-    if pack not in _PACKS:
-        fail("Unsupported pack '{}', supported: {}".format(pack, ", ".join(_PACKS)))
-    pack_files, qlpack = _PACKS[pack]
+    if not suites:
+        fail("suites must name at least one query suite")
+    packs = []
+    for suite in suites:
+        pack, separator, suite_name = suite.partition(":")
+        if not separator or not suite_name or pack not in _PACKS:
+            fail("Query suite '{}' is not of the form <pack>:<suite> with a pack of: {}".format(suite, ", ".join(_PACKS)))
+        if pack not in packs:
+            packs.append(pack)
     codescanning_config = codescanning_config or _DEFAULT_CODESCANNING_CONFIG
 
     # $(rootpath) is relative to the working directory of `bazel run` (the runfiles tree).
     args = [
         "--codeql=$(rootpath {})".format(_CODEQL),
-        "--pack=$(rootpath {})".format(qlpack),
         "--process-config=$(rootpath {})".format(_PROCESS_CONFIG),
         "--recategorize=$(rootpath {})".format(_RECATEGORIZE),
         "--analysis-report=$(rootpath {})".format(_ANALYSIS_REPORT),
@@ -99,8 +111,9 @@ def codeql_analysis(
         "--codescanning-config=$(rootpath {})".format(codescanning_config),
         "--extra-tracing-config=$(rootpath {})".format(_TRACING_CONFIG),
         "--compilations-query=$(rootpath {})".format(_COMPILATIONS_QUERY),
-        "--suite={}".format(suite),
     ]
+    args += ["--pack={}=$(rootpath {})".format(pack, _PACKS[pack][1]) for pack in packs]
+    args += ["--suite={}".format(suite) for suite in suites]
     if coding_standards_config:
         args.append("--coding-standards-config={}".format(coding_standards_config))
     if include_testonly:
@@ -119,8 +132,6 @@ def codeql_analysis(
         args = args,
         data = [
             _CODEQL,
-            pack_files,
-            qlpack,
             _PROCESS_CONFIG,
             _RECATEGORIZE,
             _ANALYSIS_REPORT,
@@ -131,7 +142,7 @@ def codeql_analysis(
             _TRACING_CONFIG,
             _COMPILATIONS_QUERY,
             _QUERY_PACK,
-        ],
+        ] + [file for pack in packs for file in _PACKS[pack]],
         tags = ["local", "manual"],
         target_compatible_with = [_LINUX],
         visibility = visibility,

@@ -106,18 +106,22 @@ class Analysis:
         checked_compile_actions: Number of compile actions of the traced build
             that the extraction check compared with the database.
         sarif_categories: The Code Scanning category of each SARIF run.
+        query_packs: The query packs of the SARIF, without their libraries.
         findings: The results of the SARIF file.
         integrity_report: Text of the database integrity report, which lists
             the extracted files and the extraction errors.
         deviations_report: Text of the deviations report.
+        compliance_summary: Text of the guideline compliance summary.
     """
 
     compilers: list[Compiler]
     checked_compile_actions: int
     sarif_categories: list[str]
+    query_packs: frozenset[str]
     findings: frozenset[Finding]
     integrity_report: str
     deviations_report: str
+    compliance_summary: str
 
 
 def line_of(file: str, text: str) -> int:
@@ -204,9 +208,17 @@ def analyse(target: str, toolchain: str, output_dir: Path) -> Analysis:
         sarif_categories=[
             run.get("automationDetails", {}).get("id", "") for run in sarif["runs"]
         ],
+        query_packs=frozenset(
+            extension["name"]
+            for run in sarif["runs"]
+            for extension in run["tool"].get("extensions", [])
+            if extension["name"].endswith("-coding-standards")
+            and not extension["name"].startswith("codeql/common-")
+        ),
         findings=read_findings(output_dir / "codeql.sarif"),
         integrity_report=(reports / "database_integrity_report.md").read_text(),
         deviations_report=(reports / "deviations_report.md").read_text(),
+        compliance_summary=(reports / "guideline_compliance_summary.md").read_text(),
     )
 
 
@@ -241,6 +253,13 @@ def all_without_testonly(
     """Analysis of both targets together, by default without testonly targets."""
     output_dir = tmp_path_factory.mktemp(f"all-{toolchain}")
     return analyse("//:codeql_all", toolchain, output_dir)
+
+
+@pytest.fixture(scope="module")
+def two_standards(toolchain: str, tmp_path_factory: pytest.TempPathFactory) -> Analysis:
+    """Analysis of the production target with the MISRA C++ and CERT C++ suites."""
+    output_dir = tmp_path_factory.mktemp(f"two_standards-{toolchain}")
+    return analyse("//:codeql_two_standards", toolchain, output_dir)
 
 
 @pytest.fixture(scope="module")
@@ -434,3 +453,21 @@ def test_the_sarif_has_a_code_scanning_category(production_alone: Analysis):
     """
     # CodeQL appends the slash; it marks the category without a run ID.
     assert production_alone.sarif_categories == ["codeql/"]
+
+
+def test_suites_of_two_standards_run_together(
+    two_standards: Analysis, findings_in_production: set[Finding]
+):
+    """
+    Given the production target with the MISRA C++ and the CERT C++ suite
+    When it is analysed
+    Then one SARIF holds the queries of both packs and still every MISRA finding
+    And the compliance summary covers both standards
+    """
+    assert two_standards.query_packs == {
+        "codeql/misra-cpp-coding-standards",
+        "codeql/cert-cpp-coding-standards",
+    }
+    assert two_standards.findings >= findings_in_production
+    assert "MISRA C++:2023" in two_standards.compliance_summary
+    assert "CERT C++ 2016" in two_standards.compliance_summary

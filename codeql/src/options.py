@@ -32,8 +32,8 @@ class Tools:
     """Tools and data that the `codeql_analysis` macro passes in, as absolute paths."""
 
     codeql: Path
-    # `qlpack.yml` of the pre-compiled query pack.
-    pack: Path
+    # `qlpack.yml` of each pre-compiled query pack that a suite uses, by pack name.
+    packs: dict[str, Path]
     process_config: Path
     recategorize: Path
     analysis_report: Path
@@ -63,15 +63,36 @@ class TracedBuild:
 
 
 @dataclass(frozen=True)
+class QuerySuite:
+    """A suite of a pre-compiled coding-standards pack, written `<pack>:<suite>`."""
+
+    # Pack name, e.g. `misra-cpp`.
+    pack: str
+    # Suite file in the pack's `codeql-suites/`, without `.qls`, e.g. `misra-cpp-default`.
+    name: str
+
+    @classmethod
+    def parse(cls, spec: str) -> QuerySuite:
+        """Parse `<pack>:<suite>`, e.g. `cert-cpp:cert-cpp-l1`."""
+        pack, separator, name = spec.partition(":")
+        if not (pack and separator and name):
+            raise ValueError(f"Query suite '{spec}' is not of the form <pack>:<suite>")
+        return cls(pack, name)
+
+    def __str__(self) -> str:
+        return f"{self.pack}:{self.name}"
+
+
+@dataclass(frozen=True)
 class Analysis:
     """How the database is analysed and where the results go."""
 
-    # Query suite, relative to the pack root.
-    suite: str
+    # Suites that are run together, in one pass over the database.
+    suites: tuple[QuerySuite, ...]
     codescanning_config: Path
     # Its guideline recategorizations are applied to the SARIF.
     coding_standards_config: Path | None
-    # A single query from the coding-standards sources instead of the suite, e.g. to debug one rule.
+    # A single query from the coding-standards sources instead of the suites, e.g. to debug one rule.
     query_spec: str | None
     output_dir: Path
     # File name of the SARIF without extension.

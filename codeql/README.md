@@ -21,8 +21,9 @@
 > version you depend on.
 
 `codeql_analysis` defines a `bazel run` target that analyses C/C++ code with
-CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding-standards)
-(MISRA C++:2023 by default).
+CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding-standards):
+MISRA C++:2023 by default, and AUTOSAR C++, CERT C++, MISRA C or CERT C on
+request ([Rule sets](#rule-sets)).
 
 - **Traced build**: the database is created by tracing a real `bazel build` of
   the given targets. CodeQL sees every compile action (see
@@ -73,7 +74,8 @@ bazel run //:codeql -- --build-config=qnx --output-prefix=codeql-qnx
 
 Arguments after `--` are appended to the ones of the macro: `--target`
 (several patterns per flag allowed, exclusions as `--target=-//pkg/...`),
-`--build-config` and `--bazel-arg` add to the configured lists, `--output-dir`
+`--build-config`, `--bazel-arg` and `--suite` add to the configured lists
+(`--suite` only with a pack that `suites` already names), `--output-dir`
 (default: `bazel info output_path`), `--output-prefix`, `--sarif-category`
 (Code Scanning category, default: `--output-prefix`), `--database` /
 `--database-path` (keep the database there, outside `/tmp`, instead of in a
@@ -81,7 +83,7 @@ temporary directory in Bazel's output base),
 `--include-testonly` (analyse test code, too),
 `--phase=create-database|analyze-database` (only one half, on the kept
 `--database`), `--query-spec` (analyse one query from the coding-standards
-sources instead of the pack suite, e.g. to debug a rule) and `--bazel` (Bazel
+sources instead of the suites, e.g. to debug a rule) and `--bazel` (Bazel
 executable of the traced build, e.g. a wrapper that adds startup options).
 
 | Attribute | Meaning |
@@ -91,10 +93,54 @@ executable of the traced build, e.g. a wrapper that adds startup options).
 | `bazel_args` | Further flags of the traced build. |
 | `include_testonly` | Build the targets as given, including `testonly` ones (tests, mocks, test helpers). By default, only C/C++ (`cc_*`) targets that are not `testonly` are built; mark mocks and test helpers `testonly`, otherwise they are analysed as production code. |
 | `keep_going` | Analyse what was built even if some targets fail to build. |
-| `pack` | Pre-compiled coding-standards pack, currently `misra-cpp`. |
-| `suite` | Suite inside the pack, default `codeql-suites/misra-cpp-default.qls`. |
+| `suites` | Query suites as `<pack>:<suite>`, run together; default `["misra-cpp:misra-cpp-default"]`. See [Rule sets](#rule-sets). |
 | `coding_standards_config` | Workspace-relative `coding-standards.yml` whose guideline recategorizations are applied to the SARIF. |
-| `codescanning_config` | CodeQL code scanning config; its `query-filters` are applied to the pack suite. |
+| `codescanning_config` | CodeQL code scanning config; its `query-filters` apply to the queries of all suites. |
+
+## Rule sets
+
+The rules come from the pre-compiled packs of the pinned
+[CodeQL Coding Standards release](https://github.com/github/codeql-coding-standards/releases).
+`suites` selects any suite of any of these packs; all suites run in one pass
+over the database and end up in one SARIF.
+
+| Pack | Standard | Suites (`codeql-suites/`) |
+| --- | --- | --- |
+| `misra-cpp` | MISRA C++:2023 | `misra-cpp-default`, `-mandatory`, `-required`, `-advisory`, `-single-translation-unit` |
+| `autosar-cpp` | AUTOSAR C++ (R22-11) | `autosar-default`, `-required`, `-advisory`, `-audit`, `-single-translation-unit` |
+| `cert-cpp` | SEI CERT C++ (2016) | `cert-cpp-default`, `-l1`, `-l2`, `-l3`, `-single-translation-unit` |
+| `misra-c` | MISRA C | `misra-c-default`, `-mandatory`, `-required`, `-advisory`, `-audit`, `-strict` |
+| `cert-c` | SEI CERT C | `cert-c-default`, `-l1`, `-l2`, `-l3`, `-recommendation` |
+
+The table shows the main suites of release 2.63.0, `-l1` standing for
+`cert-cpp-l1` and so on. A suite that a pack lacks fails the run with the
+list of the suites it has. For example, MISRA C++ together
+with the CERT C++ rules of level 1:
+
+```starlark
+codeql_analysis(
+    name = "codeql",
+    targets = ["//score/..."],
+    suites = [
+        "misra-cpp:misra-cpp-default",
+        "cert-cpp:cert-cpp-l1",
+    ],
+)
+```
+
+To leave out single rules or tags, give a `codescanning_config` with
+`query-filters`, e.g.:
+
+```yaml
+query-filters:
+  - exclude:
+      id: cpp/misra/goto-statement-should-not-be-used
+```
+
+Bazel downloads only the packs that `suites` names. Deviations and guideline
+recategorizations of `coding-standards.yml` apply to every standard. The
+compliance reports cover the C++ standards; findings of MISRA C and CERT C are
+only in the SARIF.
 
 ## CI and GitHub Code Scanning
 

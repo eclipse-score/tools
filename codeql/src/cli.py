@@ -10,11 +10,11 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""CodeQL C/C++ analysis of a traced Bazel build against a coding-standards pack.
+"""CodeQL C/C++ analysis of a traced Bazel build against coding standards.
 
 The database is created by tracing a real `bazel build` (compiler and linker
 invocations), so no compile commands have to be replayed. The queries come from
-a pre-compiled codeql-coding-standards release pack; deviations and guideline
+pre-compiled codeql-coding-standards release packs; deviations and guideline
 recategorizations use the coding standards' own `coding-standards.yml` mechanism.
 Run through the `codeql_analysis` macro (see defs.bzl).
 """
@@ -33,8 +33,16 @@ from .coding_standards import recategorize_sarif, write_analysis_report
 from .database import create_database
 from .extraction import ExtractionError, check_extraction
 from .files import real_path
-from .options import Analysis, Phase, Run, Tools, TracedBuild
+from .options import Analysis, Phase, QuerySuite, Run, Tools, TracedBuild
 from .sarif import normalize_sarif
+
+
+def suite_argument(spec: str) -> QuerySuite:
+    """Parse a `--suite` value, with its error message for argparse."""
+    try:
+        return QuerySuite.parse(spec)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -47,7 +55,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     tools.add_argument("--codeql", required=True, help="CodeQL CLI launcher")
     tools.add_argument(
-        "--pack", required=True, help="qlpack.yml of the pre-compiled query pack"
+        "--pack",
+        action="append",
+        default=[],
+        metavar="NAME=QLPACK",
+        help="qlpack.yml of a pre-compiled query pack, by pack name (repeatable)",
     )
     tools.add_argument(
         "--process-config", required=True, help="process_coding_standards_config binary"
@@ -82,8 +94,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument(
         "--suite",
+        action="append",
         required=True,
-        help="Suite inside the pack, e.g. codeql-suites/misra-cpp-default.qls",
+        type=suite_argument,
+        metavar="PACK:SUITE",
+        help="Query suite of a pack, e.g. cert-cpp:cert-cpp-l1 (repeatable; "
+        "all suites run in one pass)",
     )
     parser.add_argument(
         "--coding-standards-config",
@@ -182,7 +198,10 @@ def resolve(args: argparse.Namespace, workspace: Path, cwd: Path) -> Run:
     """
     tools = Tools(
         codeql=real_path(args.codeql),
-        pack=real_path(args.pack),
+        packs={
+            name: real_path(qlpack)
+            for name, qlpack in (pack.split("=", 1) for pack in args.pack)
+        },
         # Helper binaries stay inside this runfiles tree, where they find their
         # own runfiles.
         process_config=Path(os.path.abspath(args.process_config)),
@@ -203,7 +222,7 @@ def resolve(args: argparse.Namespace, workspace: Path, cwd: Path) -> Run:
         include_testonly=args.include_testonly,
     )
     analysis = Analysis(
-        suite=args.suite,
+        suites=tuple(dict.fromkeys(args.suite)),
         codescanning_config=real_path(args.codescanning_config),
         coding_standards_config=(
             workspace / args.coding_standards_config

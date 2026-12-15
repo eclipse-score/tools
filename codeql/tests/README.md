@@ -18,6 +18,7 @@
 - `e2e/`: end-to-end test, a real traced Bazel build and CodeQL analysis of a
   small sample project with known violations, a `testonly` helper and a
   deviation record. Each C++ target is analysed on its own and both together,
+  and the production target with the MISRA C++ and CERT C++ suites at once,
   with every toolchain in `TOOLCHAINS`: the S-CORE GCC 12 and 15 for x86_64
   and aarch64, and LLVM. Each toolchain is a config in `e2e/.bazelrc`, with
   the pattern of its compiler: the compiler report of every analysis lists
