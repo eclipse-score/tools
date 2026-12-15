@@ -72,13 +72,13 @@ class Analysis:
     # A single query from the coding-standards sources instead of the suite, e.g. to debug one rule.
     query_spec: str | None
     output_dir: Path
-    # File name of the SARIF without extension.
-    output_prefix: str
+    # Identifies the output files, reports and Code Scanning category.
+    analysis_name: str
 
     @property
     def sarif(self) -> Path:
         """The SARIF file of this analysis."""
-        return self.output_dir / f"{self.output_prefix}.sarif"
+        return self.output_dir / f"{self.analysis_name}.sarif"
 
 
 @dataclass(frozen=True)

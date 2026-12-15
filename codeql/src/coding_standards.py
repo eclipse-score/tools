@@ -52,14 +52,14 @@ def recategorize_sarif(tools: Tools, config: Path, sarif: Path) -> None:
 
 
 def write_analysis_report(tools: Tools, analysis: Analysis, database: Path) -> None:
-    """Write the compliance reports to `analysis_reports/<output-prefix>/`.
+    """Write the compliance reports to `analysis_reports/<analysis-name>/`.
 
     A failure is reported but does not fail the run. The report queries are
     pre-compiled and vendor their dependencies (see `codeql_coding_standards`
     in codeql_release_pack.bzl), so they run offline. An empty `$HOME` per run
     keeps the user's CodeQL configuration, such as `--rows`, out of the reports.
     """
-    reports = analysis.output_dir / "analysis_reports" / analysis.output_prefix
+    reports = analysis.output_dir / "analysis_reports" / analysis.analysis_name
     shutil.rmtree(reports, ignore_errors=True)
     env = dict(os.environ)
     env["PATH"] = f"{tools.codeql.parent}{os.pathsep}{env.get('PATH', '')}"

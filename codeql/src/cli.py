@@ -124,12 +124,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Directory for SARIF and reports (default: bazel info output_path)",
     )
     parser.add_argument(
-        "--output-prefix", default="codeql", help="SARIF file name without extension"
+        "--analysis-name",
+        default="codeql",
+        help="Name for the SARIF file, report directory and Code Scanning category (default: codeql)",
     )
     parser.add_argument(
         "--database",
-        "--database-path",
-        dest="database",
         help="Keep the CodeQL database in this directory, outside /tmp, "
         "instead of a temporary one in the Bazel output base",
     )
@@ -204,7 +204,7 @@ def resolve(args: argparse.Namespace, workspace: Path, cwd: Path) -> Run:
             if args.output_dir
             else bazel_info(args.bazel, workspace, "output_path")
         ),
-        output_prefix=args.output_prefix,
+        analysis_name=args.analysis_name,
     )
     return Run(
         workspace=workspace,
