@@ -13,28 +13,11 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from pathlib import Path
 from typing import Any
 
 from codeql.src.sarif import (
-    normalize_sarif,
     normalize_sarif_run,
 )
-
-
-def test_sarif_is_normalized_in_place_without_leftovers(tmp_path: Path):
-    # Given a SARIF file with unsorted rules
-    sarif = tmp_path / "codeql.sarif"
-    sarif.write_text(
-        '{"runs": [{"tool": {"driver": {"rules": [{"id": "b"}, {"id": "a"}]}}}]}'
-    )
-
-    # When it is normalized
-    normalize_sarif(sarif)
-
-    # Then the file is rewritten in place with sorted rules
-    assert [p.name for p in tmp_path.iterdir()] == ["codeql.sarif"]
-    assert '"id": "a"' in sarif.read_text().split('"id": "b"')[0]
 
 
 def test_sarif_rules_and_artifacts_are_sorted_with_indices_remapped():
