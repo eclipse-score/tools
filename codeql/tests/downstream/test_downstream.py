@@ -133,7 +133,7 @@ MODULES = (
                     *PIN_HOST_GCC_13,
                 ),
                 host_paths=HOST_GCC_13,
-                tolerance=3,
+                tolerance=9,
             ),
         ),
     ),

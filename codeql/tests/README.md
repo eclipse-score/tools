@@ -13,7 +13,8 @@
 
 # Tests of the CodeQL analysis
 
-- `test_codeql_analysis.py`: unit tests, part of the default `uv run pytest`.
+- `unit/`: unit tests, `test_<module>.py` for each module in `src/`, part
+  of the default `uv run pytest`.
 - `e2e/`: end-to-end test, a real traced Bazel build and CodeQL analysis of a
   small sample project with known violations, a `testonly` helper and a
   deviation record. Each C++ target is analysed on its own and both together,
@@ -61,7 +62,7 @@ shows up as a diff of the baselines.
 | --- | --- | --- | --- | --- |
 | baselibs | `score-gcc-12-x86_64` | `score-linux-x86_64` | 0–2 | 3 |
 | baselibs | `qnx-x86_64` | `score-qnx-x86_64-sdp_8.0.5` | 0 | 2 |
-| baselibs | `llvm` | none for builds; the flags of `coverage:llvm_cov` | 0–2 | 3 |
+| baselibs | `llvm` | none for builds; the flags of `coverage:llvm_cov` | 0–6 | 9 |
 | communication | `score-gcc-12-x86_64` | `linux_x64_gcc_12` | 0–41 | 62 |
 | communication | `qnx-x86_64` (SDP 8.0.4) | `qnx_x86_64` | 0–26 | 39 |
 | communication | `llvm` | none; the toolchain flag of its sanitizer configs | 0–55 | 83 |
@@ -69,9 +70,9 @@ shows up as a diff of the baselines.
 | persistency | `qnx-x86_64` (SDP 8.0.5) | `score-qnx-x86_64` | 0 | 2 |
 | persistency | `llvm` | `codeql` | 0–16 | 24 |
 
-Nearly all of the variance in communication comes from one rule,
-`cpp/misra/type-aliases-declaration`, in persistency from
-`cpp/misra/object-used-while-in-potentially-moved-from-state`.
+Nearly all of the variance in communication and in baselibs with LLVM
+comes from one rule, `cpp/misra/type-aliases-declaration`, in persistency
+from `cpp/misra/object-used-while-in-potentially-moved-from-state`.
 
 Run the QNX regression test for baselibs (takes a few minutes):
 
