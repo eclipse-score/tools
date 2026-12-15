@@ -10,7 +10,6 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-from dataclasses import fields
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -21,7 +20,24 @@ from codeql.src.options import Analysis, Tools
 
 
 def analysis_at(output_dir: Path) -> Analysis:
-    return Analysis("suite", output_dir, None, None, output_dir, "codeql")
+    """Analysis options for an extraction check in the temporary directory."""
+    return Analysis((), output_dir, None, None, output_dir, "codeql")
+
+
+def tools_at(path: Path) -> Tools:
+    """Tool locations unused by the mocked extraction query."""
+    return Tools(
+        codeql=path,
+        packs={},
+        process_config=path,
+        recategorize=path,
+        analysis_report=path,
+        coding_standards_schema=path,
+        sarif_schema=path,
+        coding_standards_sources=path,
+        tracing_config=path,
+        compilations_query=path,
+    )
 
 
 def test_aborted_compilation_fails_and_reports_the_cause(
@@ -37,7 +53,7 @@ def test_aborted_compilation_fails_and_reports_the_cause(
             }
         ),
     )
-    tools = Tools(*(tmp_path for _ in fields(Tools)))
+    tools = tools_at(tmp_path)
     analysis = analysis_at(tmp_path)
     with pytest.raises(extraction.ExtractionError, match="a.cpp: cannot open cstdint"):
         extraction.check_extraction(tools, analysis, tmp_path)
@@ -57,7 +73,7 @@ def test_database_without_traced_compiler_fails(
             }
         ),
     )
-    tools = Tools(*(tmp_path for _ in fields(Tools)))
+    tools = tools_at(tmp_path)
     analysis = analysis_at(tmp_path)
     with pytest.raises(extraction.ExtractionError, match="No compilation was traced"):
         extraction.check_extraction(tools, analysis, tmp_path)

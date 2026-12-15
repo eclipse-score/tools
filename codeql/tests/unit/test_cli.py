@@ -20,13 +20,12 @@ import pytest
 
 from codeql.src import cli
 from codeql.src.cli import parse_args, resolve
-from codeql.src.options import Phase
+from codeql.src.options import Phase, QuerySuite
 
 TOOL_ARGS = [
     f"--{name}=/r/{name}"
     for name in (
         "codeql",
-        "pack",
         "process-config",
         "recategorize",
         "analysis-report",
@@ -37,12 +36,12 @@ TOOL_ARGS = [
         "extra-tracing-config",
         "compilations-query",
     )
-]
+] + ["--pack=misra-cpp=/r/misra-cpp/qlpack.yml"]
 
 
 def parse(*extra: str) -> argparse.Namespace:
     """Parse the macro's tool arguments followed by `extra`."""
-    return parse_args([*TOOL_ARGS, "--suite=s.qls", *extra])
+    return parse_args([*TOOL_ARGS, "--suite=misra-cpp:misra-cpp-default", *extra])
 
 
 def test_targets_accept_both_communication_and_repeated_flag_style():
@@ -98,7 +97,7 @@ def test_failed_extraction_command_removes_previous_sarif(
     monkeypatch.setattr(cli, "check_extraction", fail_query)
     args = [
         *TOOL_ARGS,
-        "--suite=s.qls",
+        "--suite=misra-cpp:misra-cpp-default",
         "--phase=analyze-database",
         f"--database={tmp_path / 'db'}",
         f"--output-dir={tmp_path}",
@@ -131,3 +130,36 @@ def test_command_line_paths_are_relative_to_the_calling_directory(tmp_path: Path
         tmp_path / "quality" / "coding-standards.yml"
     )
     assert run.build.targets == ("//a/...",)
+
+
+def test_suites_of_several_packs_run_together(tmp_path: Path):
+    # Given a second pack and suites of both packs, one of them twice
+    args = parse(
+        "--target=//a/...",
+        "--output-dir=out",
+        "--pack=cert-cpp=/r/cert-cpp/qlpack.yml",
+        "--suite=cert-cpp:cert-cpp-l1",
+        "--suite=misra-cpp:misra-cpp-default",
+    )
+
+    # When they are resolved
+    run = resolve(args, tmp_path, tmp_path)
+
+    # Then every suite runs once, in the given order, with its pack at hand
+    assert run.analysis.suites == (
+        QuerySuite("misra-cpp", "misra-cpp-default"),
+        QuerySuite("cert-cpp", "cert-cpp-l1"),
+    )
+    assert run.tools.packs == {
+        "misra-cpp": Path("/r/misra-cpp/qlpack.yml"),
+        "cert-cpp": Path("/r/cert-cpp/qlpack.yml"),
+    }
+
+
+def test_a_suite_without_its_pack_is_rejected(capsys: pytest.CaptureFixture[str]):
+    # When a suite is given without the pack
+    with pytest.raises(SystemExit):
+        parse("--target=//a/...", "--suite=misra-cpp-default")
+
+    # Then the error shows the expected form
+    assert "<pack>:<suite>" in capsys.readouterr().err

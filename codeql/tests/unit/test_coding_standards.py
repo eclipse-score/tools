@@ -24,7 +24,10 @@ def test_recategorization_needs_the_top_level_key(tmp_path: Path):
     config = tmp_path / "coding-standards.yml"
     config.write_text("# guideline-recategorizations: none yet\ndeviations: []\n")
     missing = Path("/does/not/exist")
-    tools = Tools(*(missing for _ in fields(Tools)))
+    tools = Tools(
+        **{field.name: missing for field in fields(Tools) if field.name != "packs"},
+        packs={},
+    )
 
     # When / Then the recategorization script is not run
     recategorize_sarif(tools, config, tmp_path / "codeql.sarif")
