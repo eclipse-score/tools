@@ -13,8 +13,8 @@
 
 # Tests of the CodeQL analysis
 
-- `test_<module>.py`: unit tests of each module in `src/`, part of the default
-  `uv run pytest`.
+- `unit/`: unit tests, `test_<module>.py` for each module in `src/`, part
+  of the default `uv run pytest`.
 - `e2e/`: end-to-end test, a real traced Bazel build and CodeQL analysis of a
   small sample project with known violations, a `testonly` helper and a
   deviation record. Each C++ target is analysed on its own and both together,
