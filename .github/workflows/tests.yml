@@ -76,6 +76,34 @@ jobs:
           working-directory: codeql/tests/e2e
       - name: Run the CodeQL end-to-end test
         run: uv run --locked pytest codeql/tests/e2e/test_e2e.py -k "${{ matrix.toolchain }}"
+
+  codeql_downstream:
+    # The CodeQL analysis of real S-CORE modules, each pinned to a commit,
+    # compared with a baseline per toolchain (codeql/tests/README.md). The QNX
+    # jobs need secrets and run in codeql-downstream-qnx.yml.
+    name: codeql_downstream (${{ matrix.module }}, ${{ matrix.toolchain }})
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [baselibs, communication, persistency]
+        toolchain: [score-gcc-12-x86_64, llvm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # Allows setup-bazel-cache to prune replaced cache generations.
+      actions: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.0
+
+      - name: Run the CodeQL downstream test
+        uses: ./.github/actions/codeql-downstream
+        with:
+          module: ${{ matrix.module }}
+          toolchain: ${{ matrix.toolchain }}
+          save-caches: "true"
+
   tests:
     runs-on: ubuntu-24.04
     permissions:

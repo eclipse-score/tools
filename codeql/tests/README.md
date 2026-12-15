@@ -24,3 +24,90 @@
   `uv run pytest codeql/tests/e2e/test_e2e.py -k score-gcc-12-x86_64`.
   To add a toolchain, add its config, its `TOOLCHAINS` entry and its entry in
   the CI matrix (`.github/workflows/tests.yml`).
+- `downstream/`: downstream regression test, see below.
+
+## Downstream regression test
+
+`downstream/test_downstream.py` analyses real S-CORE modules with the CodeQL
+analysis of this checkout and compares the findings with a checked-in
+baseline per module and toolchain. A change of the tool that changes findings
+shows up as a diff of the baselines.
+
+- **Modules**: `downstream/pins.json` pins each module to a commit, and
+  `MODULES` names a production subset of its targets that builds in a few
+  minutes. The test checks the commit out into `downstream/modules/<module>` (ignored by Git and Bazel),
+  points the module's `score_tools` dependency at this checkout and adds a
+  `codeql_analysis` target. The checkout stays between runs, so that Bazel
+  reuses its output base.
+- **Toolchains**: the S-CORE GCC 12 (`score-gcc-12-x86_64`), QNX `qcc`/`q++`
+  for x86_64 (`qnx-x86_64`) and LLVM (`llvm`), each with the module's own
+  Bazel config where it has one; see the table.
+- **Baselines**: `downstream/baselines/<module>-<toolchain>.txt`, one SARIF
+  result per line, sorted: `<rule id>  <path>:<line>:<column>`, with
+  `  (<n> alerts)` when CodeQL merged several alerts into one result. The
+  messages are left out, because the order of the merged alerts in them
+  varies between runs.
+- **Tolerance**: some findings flip between identical runs. The extractor
+  writes each header and template instantiation once per database, for the
+  first compilation that reaches it, and Bazel's order varies. Each build
+  therefore has a `tolerance`: the number of baseline lines, added plus
+  removed, by which a run may differ without failing. It is 1.5 times the
+  largest difference from the baseline in repeated local and CI runs, rounded
+  up, and at least 2. Any difference is printed as a pytest warning;
+  a failure prints it in the assertion message. A run must also report no
+  extraction error; only such a run rewrites a baseline.
+
+| Module | Toolchain | Bazel config | Variance in runs | Tolerance |
+| --- | --- | --- | --- | --- |
+| baselibs | `score-gcc-12-x86_64` | `score-linux-x86_64` | 0–2 | 3 |
+| baselibs | `qnx-x86_64` | `score-qnx-x86_64-sdp_8.0.5` | 0 | 2 |
+| baselibs | `llvm` | none for builds; the flags of `coverage:llvm_cov` | 0–2 | 3 |
+| communication | `score-gcc-12-x86_64` | `linux_x64_gcc_12` | 0–41 | 62 |
+| communication | `qnx-x86_64` (SDP 8.0.4) | `qnx_x86_64` | 0–26 | 39 |
+| communication | `llvm` | none; the toolchain flag of its sanitizer configs | 0–55 | 83 |
+| persistency | `score-gcc-12-x86_64` | `score-linux-x86_64` | 0 | 2 |
+| persistency | `qnx-x86_64` (SDP 8.0.5) | `score-qnx-x86_64` | 0 | 2 |
+| persistency | `llvm` | `codeql` | 0–16 | 24 |
+
+Nearly all of the variance in communication comes from one rule,
+`cpp/misra/type-aliases-declaration`, in persistency from
+`cpp/misra/object-used-while-in-potentially-moved-from-state`.
+
+Run the QNX regression test for baselibs (takes a few minutes):
+
+```bash
+uv run --locked pytest "codeql/tests/downstream/test_downstream.py::test_findings_match_the_baseline[baselibs-qnx-x86_64]"
+```
+
+After changing a module pin or intentionally changing the findings, regenerate
+the baselines and review the diff:
+
+```bash
+CODEQL_UPDATE_BASELINE=1 uv run --locked pytest codeql/tests/downstream/test_downstream.py
+```
+
+Prerequisites, without which the test skips a build locally and fails on CI:
+
+- QNX: the license at `/opt/score_qnx/license/licenses`, and for the download
+  of the SDP either a GitHub token with read access to
+  `eclipse-score/qnx_sdp_pkg` (SDP 8.0.5, `GH_TOKEN` or `~/.netrc`) or
+  qnx.com credentials (SDP 8.0.4, `~/.netrc`).
+- LLVM in baselibs and persistency: their LLVM toolchains use the C++
+  standard library of the host's newest GCC, and the findings depend on its
+  headers. The build pins those of GCC 13, the default of Ubuntu 24.04
+  (GitHub's runner image also has newer ones), so it needs
+  `/usr/lib/gcc/x86_64-linux-gnu/13` and `/usr/include/c++/13`.
+
+CI runs one job per module and toolchain, `codeql_downstream`: GCC 12 and
+LLVM in `.github/workflows/tests.yml`, QNX in
+`.github/workflows/codeql-downstream-qnx.yml`. The QNX jobs need the
+organization secrets `SCORE_QNX_LICENSE`, `SCORE_QNX_USER`, `SCORE_QNX_PASSWORD`
+and `SCORE_BOT_QNX_PKG_PAT`, and follow the
+[QNX pattern](https://github.com/eclipse-score/cicd-workflows/blob/main/.github/workflows/bazel-qnx.md)
+of cicd-workflows: internal pull requests run on `pull_request`, pull requests
+from forks and Dependabot on `pull_request_target`, forks only after a
+committer approved the run in the `workflow-approval` environment. All jobs
+use the local action `.github/actions/codeql-downstream`. To add a module,
+add it to `pins.json`, `MODULES` and both workflow matrices. To add a
+toolchain, add it to `Toolchain`, configure its builds in `MODULES` and
+add it to the relevant workflow. Generate a baseline for each new build.

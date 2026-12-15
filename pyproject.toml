@@ -43,6 +43,8 @@ norecursedirs = [
     "bazel-*",   # Bazel output folders
     "score_pytest/tests/integration_tests",  # needs Bazel, see its MODULE.bazel
     "codeql/tests/e2e",  # needs Bazel and takes minutes, see test_e2e.py
+    "codeql/tests/downstream",  # needs Bazel and takes minutes, see codeql/tests/README.md
+    "codeql/tests/downstream/modules",  # its checkouts, also when the directory is selected
 ]
 
 [tool.pyrefly]

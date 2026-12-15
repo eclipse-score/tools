@@ -11,3 +11,5 @@ external
 
 __pycache__
 .ruff_cache/
+# Checkouts of the CodeQL downstream test
+codeql/tests/downstream/modules
