@@ -80,7 +80,7 @@ def analyze_database(tools: Tools, analysis: Analysis, database: Path) -> Path:
             version,
             analysis.suite,
             analysis.codescanning_config,
-            analysis.output_dir / f"{analysis.output_prefix}.qls",
+            analysis.output_dir / f"{analysis.analysis_name}.qls",
         )
         query = str(suite) if suite else f"{name}@{version}:{analysis.suite}"
         packs = f"--search-path={root}"
@@ -94,6 +94,7 @@ def analyze_database(tools: Tools, analysis: Analysis, database: Path) -> Path:
             query,
             packs,
             "--format=sarifv2.1.0",
+            f"--sarif-category={analysis.analysis_name}",
             f"--output={analysis.sarif}",
         ],
         check=True,

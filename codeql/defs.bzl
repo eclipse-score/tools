@@ -48,8 +48,8 @@ def codeql_analysis(
     The run traces `bazel build <targets>` in the calling workspace (no caches,
     so CodeQL sees every compile action), analyses the database
     with a pre-compiled codeql-coding-standards pack and writes
-    `<output-prefix>.sarif` plus the coding standards' compliance reports
-    (`analysis_reports/<output-prefix>/`).
+    `<analysis-name>.sarif` plus the coding standards' compliance reports
+    (`analysis_reports/<analysis-name>/`).
 
     Args:
         name: Name of the runnable target.
@@ -76,7 +76,7 @@ def codeql_analysis(
         **kwargs: Passed to the underlying py_binary.
 
     Command line arguments of `bazel run` are appended, e.g. `--output-dir`,
-    `--output-prefix`, `--database`, `--phase`, `--query-spec` or further
+    `--analysis-name`, `--database`, `--phase`, `--query-spec` or further
     `--target`/`--build-config`.
     """
     if pack not in _PACKS:

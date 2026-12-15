@@ -53,9 +53,7 @@ def test_targets_accept_both_communication_and_repeated_flag_style():
 
 
 def test_phases_work_on_a_kept_database():
-    # When / Then the old option name is still accepted
-    assert parse("--target=//a/...", "--database-path=db").database == "db"
-    # And the analysis of a kept database needs no targets
+    # Analysis of a kept database needs no targets
     args = parse("--phase=analyze-database", "--database=db")
     assert args.phase is Phase.ANALYZE_DATABASE and args.target == []
     # And a single phase needs a kept database
@@ -78,6 +76,7 @@ def test_command_line_paths_are_relative_to_the_calling_directory(tmp_path: Path
     args = parse(
         "--target=//a/...",
         "--output-dir=out",
+        "--analysis-name=linux-gcc",
         "--database=db",
         "--coding-standards-config=quality/coding-standards.yml",
     )
@@ -87,7 +86,7 @@ def test_command_line_paths_are_relative_to_the_calling_directory(tmp_path: Path
 
     # Then outputs follow the calling directory, the config the workspace
     assert run.analysis.output_dir == tmp_path / "sub" / "out"
-    assert run.analysis.sarif == tmp_path / "sub" / "out" / "codeql.sarif"
+    assert run.analysis.sarif == tmp_path / "sub" / "out" / "linux-gcc.sarif"
     assert run.database == tmp_path / "sub" / "db"
     assert run.analysis.coding_standards_config == (
         tmp_path / "quality" / "coding-standards.yml"

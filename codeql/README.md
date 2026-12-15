@@ -36,7 +36,7 @@ CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding
   in the workspace are applied, guideline recategorizations of the configured
   file are applied to the SARIF, and the compliance reports of the coding
   standards (`analysis_report`) are written next to it, to
-  `analysis_reports/<output-prefix>/`.
+  `analysis_reports/<analysis-name>/`.
 
 ## Usage
 
@@ -60,16 +60,17 @@ codeql_analysis(
 ```
 
 ```bash
-bazel run //:codeql -- --output-dir=/tmp/codeql --output-prefix=codeql-linux
+bazel run //:codeql -- --output-dir=/tmp/codeql --analysis-name=codeql-linux
 # Another platform, e.g. QNX
-bazel run //:codeql -- --build-config=qnx --output-prefix=codeql-qnx
+bazel run //:codeql -- --build-config=qnx --analysis-name=codeql-qnx
 ```
 
 Arguments after `--` are appended to the ones of the macro: `--target`
 (several patterns per flag allowed, exclusions as `--target=-//pkg/...`),
 `--build-config` and `--bazel-arg` add to the configured lists, `--output-dir`
-(default: `bazel info output_path`), `--output-prefix`, `--database` /
-`--database-path` (keep the database there, outside `/tmp`, instead of in a
+(default: `bazel info output_path`), `--analysis-name` (names the SARIF file,
+report directory and Code Scanning category; use one per distinct analysis),
+`--database` (keep the database there, outside `/tmp`, instead of in a
 temporary directory in Bazel's output base),
 `--include-testonly` (analyse test code, too),
 `--phase=create-database|analyze-database` (only one half, on the kept
@@ -88,6 +89,28 @@ executable of the traced build, e.g. a wrapper that adds startup options).
 | `suite` | Suite inside the pack, default `codeql-suites/misra-cpp-default.qls`. |
 | `coding_standards_config` | Workspace-relative `coding-standards.yml` whose guideline recategorizations are applied to the SARIF. |
 | `codescanning_config` | CodeQL code scanning config; its `query-filters` are applied to the pack suite. |
+
+## CI and GitHub Code Scanning
+
+The SARIF can be uploaded to GitHub Code Scanning as it is. Code Scanning keeps
+one set of alerts per category, and the category of the SARIF is the analysis
+name, so analyses of several toolchains or platforms keep their own alerts.
+Findings removed by deviation records are not in the SARIF.
+
+```yaml
+jobs:
+  codeql:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: bazel run //:codeql -- --output-dir=codeql --analysis-name=codeql-linux
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: codeql/codeql-linux.sarif
+```
 
 ## Compilers
 

@@ -81,12 +81,14 @@ class Analysis:
     """The outputs of one `bazel run` of a `codeql_analysis` target.
 
     Attributes:
+        sarif_categories: The Code Scanning category of each SARIF run.
         findings: The results of the SARIF file.
         integrity_report: Text of the database integrity report, which lists
             the extracted files and the extraction errors.
         deviations_report: Text of the deviations report.
     """
 
+    sarif_categories: list[str]
     findings: frozenset[Finding]
     integrity_report: str
     deviations_report: str
@@ -135,13 +137,16 @@ def read_findings(sarif: Path) -> frozenset[Finding]:
     return frozenset(findings)
 
 
-def analyse(target: str, toolchain: str, output_dir: Path) -> Analysis:
+def analyse(
+    target: str, toolchain: str, output_dir: Path, analysis_name: str = "codeql"
+) -> Analysis:
     """Runs one `codeql_analysis` target of the sample module.
 
     Args:
         target: Label of the target in codeql/tests/e2e/BUILD.
         toolchain: Config of the toolchain in .bazelrc.
         output_dir: Empty directory for the SARIF file and the reports.
+        analysis_name: Name of the analysis and its Code Scanning category.
 
     Returns:
         The outputs of the run.
@@ -157,15 +162,21 @@ def analyse(target: str, toolchain: str, output_dir: Path) -> Analysis:
             target,
             "--",
             f"--output-dir={output_dir}",
+            f"--analysis-name={analysis_name}",
             f"--bazel={bazel}",
             f"--build-config={toolchain}",
         ],
         cwd=E2E,
         check=True,
     )
-    reports = output_dir / "analysis_reports" / "codeql"
+    reports = output_dir / "analysis_reports" / analysis_name
+    sarif_path = output_dir / f"{analysis_name}.sarif"
+    sarif = json.loads(sarif_path.read_text())
     return Analysis(
-        findings=read_findings(output_dir / "codeql.sarif"),
+        sarif_categories=[
+            run.get("automationDetails", {}).get("id", "") for run in sarif["runs"]
+        ],
+        findings=read_findings(sarif_path),
         integrity_report=(reports / "database_integrity_report.md").read_text(),
         deviations_report=(reports / "deviations_report.md").read_text(),
     )
@@ -183,7 +194,7 @@ def production_alone(
 ) -> Analysis:
     """Analysis of the production target on its own."""
     output_dir = tmp_path_factory.mktemp(f"production-{toolchain}")
-    return analyse("//:codeql_production", toolchain, output_dir)
+    return analyse("//:codeql_production", toolchain, output_dir, "codeql-production")
 
 
 @pytest.fixture(scope="module")
@@ -318,3 +329,13 @@ def test_no_run_has_extraction_errors(
         assert re.search(
             r"^ - 0 errors reported$", analysis.integrity_report, re.MULTILINE
         )
+
+
+def test_the_sarif_has_a_code_scanning_category(production_alone: Analysis):
+    """
+    Given the analysis name `codeql-production`
+    When the production target is analysed
+    Then its SARIF has that Code Scanning category
+    """
+    # CodeQL appends the slash; it marks the category without a run ID.
+    assert production_alone.sarif_categories == ["codeql-production/"]
