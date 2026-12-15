@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from codeql.src import cli
 from codeql.src.cli import parse_args, resolve
 from codeql.src.options import Phase
 
@@ -33,6 +34,7 @@ TOOL_ARGS = [
         "coding-standards-sources",
         "codescanning-config",
         "extra-tracing-config",
+        "compilations-query",
     )
 ]
 
@@ -62,6 +64,24 @@ def test_phases_work_on_a_kept_database():
     # And creating a database needs targets
     with pytest.raises(SystemExit):
         parse("--phase=create-database", "--database=db")
+
+
+def test_analyze_database_rejects_an_existing_incomplete_database(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    # A previous create-database run can fail after leaving a finalized database.
+    def reject(*_args: object) -> None:
+        raise cli.ExtractionError("extraction aborted")
+
+    def unexpected_analysis(*_args: object) -> None:
+        pytest.fail("analysis must not run after the extraction check fails")
+
+    monkeypatch.setattr(cli, "check_extraction", reject)
+    monkeypatch.setattr(cli, "analyse", unexpected_analysis)
+    args = parse("--phase=analyze-database", "--database=db", "--output-dir=out")
+    run = resolve(args, workspace=tmp_path, cwd=tmp_path)
+    with pytest.raises(cli.ExtractionError, match="extraction aborted"):
+        cli.execute(run, tmp_path / "database")
 
 
 def test_testonly_targets_are_excluded_unless_included():

@@ -12,6 +12,7 @@
 # *******************************************************************************
 from __future__ import annotations
 
+from dataclasses import fields
 from pathlib import Path
 
 from codeql.src.coding_standards import recategorize_sarif
@@ -23,7 +24,7 @@ def test_recategorization_needs_the_top_level_key(tmp_path: Path):
     config = tmp_path / "coding-standards.yml"
     config.write_text("# guideline-recategorizations: none yet\ndeviations: []\n")
     missing = Path("/does/not/exist")
-    tools = Tools(*(missing for _ in range(9)))
+    tools = Tools(*(missing for _ in fields(Tools)))
 
     # When / Then the recategorization script is not run
     recategorize_sarif(tools, config, tmp_path / "codeql.sarif")

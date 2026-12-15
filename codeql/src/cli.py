@@ -31,6 +31,7 @@ from pathlib import Path
 from .analysis import analyze_database
 from .coding_standards import recategorize_sarif, write_analysis_report
 from .database import create_database
+from .extraction import ExtractionError, check_extraction
 from .files import real_path
 from .options import Analysis, Phase, Run, Tools, TracedBuild
 from .sarif import normalize_sarif
@@ -68,6 +69,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--coding-standards-sources",
         required=True,
         help="cpp/common/src/qlpack.yml of the coding-standards sources",
+    )
+    tools.add_argument(
+        "--compilations-query",
+        required=True,
+        help="Query that lists database compilations",
     )
     parser.add_argument(
         "--codescanning-config",
@@ -181,6 +187,7 @@ def resolve(args: argparse.Namespace, workspace: Path, cwd: Path) -> Run:
         sarif_schema=real_path(args.sarif_schema),
         coding_standards_sources=real_path(args.coding_standards_sources),
         tracing_config=real_path(args.extra_tracing_config),
+        compilations_query=real_path(args.compilations_query),
     )
     build = TracedBuild(
         bazel=args.bazel,
@@ -236,6 +243,7 @@ def execute(run: Run, database: Path) -> None:
             run.workspace,
             database,
         )
+    check_extraction(run.tools, run.analysis, database)
     if run.phase is Phase.CREATE_DATABASE:
         print(f"CodeQL database written to {database}")
     else:
@@ -251,13 +259,20 @@ def main(argv: list[str] | None = None) -> int:
         cwd=Path(os.environ.get("BUILD_WORKING_DIRECTORY") or Path.cwd()),
     )
     run.analysis.output_dir.mkdir(parents=True, exist_ok=True)
-    if run.database:
-        run.database.parent.mkdir(parents=True, exist_ok=True)
-        execute(run, run.database)
-    else:
-        # Not in /tmp: Bazel's linux-sandbox gives each action a private /tmp,
-        # so the traced compilations would not reach the database.
-        output_base = bazel_info(run.build.bazel, run.workspace, "output_base")
-        with tempfile.TemporaryDirectory(prefix="codeql_db_", dir=output_base) as tmp:
-            execute(run, Path(tmp) / "db")
+    try:
+        if run.database:
+            run.database.parent.mkdir(parents=True, exist_ok=True)
+            execute(run, run.database)
+        else:
+            # Bazel's sandbox gives actions a private /tmp, inaccessible to the tracer.
+            output_base = bazel_info(run.build.bazel, run.workspace, "output_base")
+            with tempfile.TemporaryDirectory(
+                prefix="codeql_db_", dir=output_base
+            ) as tmp:
+                execute(run, Path(tmp) / "db")
+    except ExtractionError as error:
+        # A previous run's SARIF must not look like the result of this failed run.
+        run.analysis.sarif.unlink(missing_ok=True)
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
     return 0
