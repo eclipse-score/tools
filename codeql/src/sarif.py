@@ -10,18 +10,76 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Normalization of the SARIF written by CodeQL."""
+"""Normalization of the SARIF written by CodeQL.
+
+CodeQL writes rules, artifacts, results and paths in an order that follows IDs
+in the database, and these IDs vary between runs with the parallel extraction
+and TRAP import. The normalization gives them one canonical order. The lines
+of a message that merges several alerts keep CodeQL's order: the text does not
+show where one alert ends.
+"""
 
 from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 
-def normalize_sarif_rule_order(sarif: Path) -> None:
-    """Sort rules and artifacts in place, so that reruns produce byte-identical SARIF."""
+@dataclass(frozen=True, order=True)
+class LocationKey:
+    """Sort key of a SARIF location: file, start and end of its region, and its message."""
+
+    uri: str
+    start_line: int
+    start_column: int
+    end_line: int
+    end_column: int
+    message: str
+
+    @classmethod
+    def of(cls, location: dict[str, Any]) -> LocationKey:
+        """The sort key of `location`."""
+        physical = location.get("physicalLocation", {})
+        region = physical.get("region", {})
+        return cls(
+            uri=physical.get("artifactLocation", {}).get("uri", ""),
+            start_line=region.get("startLine", 0),
+            start_column=region.get("startColumn", 0),
+            end_line=region.get("endLine", 0),
+            end_column=region.get("endColumn", 0),
+            message=location.get("message", {}).get("text", ""),
+        )
+
+
+@dataclass(frozen=True, order=True)
+class ResultKey:
+    """Sort key of a normalized SARIF result.
+
+    Rule, primary location and message; the whole result breaks ties.
+    """
+
+    rule: str
+    location: LocationKey
+    message: str
+    result: str
+
+    @classmethod
+    def of(cls, result: dict[str, Any]) -> ResultKey:
+        """The sort key of `result`."""
+        locations = result.get("locations") or [{}]
+        return cls(
+            rule=result.get("ruleId", ""),
+            location=LocationKey.of(locations[0]),
+            message=result.get("message", {}).get("text", ""),
+            result=canonical_json(result),
+        )
+
+
+def normalize_sarif(sarif: Path) -> None:
+    """Put a SARIF file into canonical order, in place."""
     document = json.loads(sarif.read_text(encoding="utf-8"))
     for run in document.get("runs", []):
         normalize_sarif_run(run)
@@ -31,6 +89,20 @@ def normalize_sarif_rule_order(sarif: Path) -> None:
 
 
 def normalize_sarif_run(run: dict[str, Any]) -> None:
+    """Put one SARIF run into canonical order: rules, artifacts, results and paths."""
+    sort_rules_and_artifacts(run)
+    for result in run.get("results", []):
+        # The paths of a path-problem result, each with its steps in order.
+        result.get("codeFlows", []).sort(key=canonical_json)
+    run.get("results", []).sort(key=ResultKey.of)
+
+
+def canonical_json(value: object) -> str:
+    """`value` as JSON with sorted keys, a stable sort key for any SARIF object."""
+    return json.dumps(value, sort_keys=True)
+
+
+def sort_rules_and_artifacts(run: dict[str, Any]) -> None:
     """Sort the rules and artifacts of one SARIF run and remap their indices."""
     driver = run.get("tool", {}).get("driver", {})
     rules = sorted(

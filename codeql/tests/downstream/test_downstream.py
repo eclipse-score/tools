@@ -298,8 +298,9 @@ def read_findings(sarif: Path) -> list[str]:
 
     A line is `<rule id>  <path>:<line>:<column>`. When CodeQL merges several
     alerts of a rule at one location into one result, it gets the suffix
-    `  (<n> alerts)`. The messages are left out: the order of the merged ones
-    varies between runs.
+    `  (<n> alerts)`. The messages are left out: those of merged results
+    link to headers, and which alerts a header contributes varies between
+    runs (see the tolerance).
     """
     findings = []
     for run in json.loads(sarif.read_text())["runs"]:
