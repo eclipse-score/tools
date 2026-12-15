@@ -21,10 +21,9 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
-from .files import read_yaml
+from .files import isolated_codeql_environment, read_yaml
 from .options import Analysis, Tools
 
 
@@ -56,17 +55,12 @@ def write_analysis_report(tools: Tools, analysis: Analysis, database: Path) -> N
 
     A failure is reported but does not fail the run. The report queries are
     pre-compiled and vendor their dependencies (see `codeql_coding_standards`
-    in codeql_release_pack.bzl), so they run offline. An empty `$HOME` per run
-    keeps the user's CodeQL configuration, such as `--rows`, out of the reports.
+    in codeql_release_pack.bzl), so they run offline, in an isolated CodeQL
+    environment.
     """
     reports = analysis.output_dir / "analysis_reports" / analysis.analysis_name
     shutil.rmtree(reports, ignore_errors=True)
-    env = dict(os.environ)
-    env["PATH"] = f"{tools.codeql.parent}{os.pathsep}{env.get('PATH', '')}"
-    with tempfile.TemporaryDirectory(
-        prefix="codeql_home_", dir=analysis.output_dir
-    ) as home:
-        env["HOME"] = home
+    with isolated_codeql_environment(tools.codeql, analysis.output_dir) as env:
         result = subprocess.run(
             [tools.analysis_report, database, analysis.sarif, reports],
             capture_output=True,

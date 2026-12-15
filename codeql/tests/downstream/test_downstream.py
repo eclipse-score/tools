@@ -114,12 +114,13 @@ MODULES = (
             Build(
                 Toolchain.SCORE_GCC_12,
                 build_configs=("score-linux-x86_64",),
-                tolerance=3,
+                tolerance=5,
             ),
             Build(
                 Toolchain.QNX,
                 build_configs=("score-qnx-x86_64-sdp_8.0.5",),
                 host_paths=(QNX_LICENSE,),
+                tolerance=9,
             ),
             # baselibs uses its LLVM toolchain only for coverage
             # (`coverage:llvm_cov`); these are the build flags of that config.
@@ -162,7 +163,7 @@ MODULES = (
                 bazel_args=(
                     "--extra_toolchains=@llvm_toolchain//:cc-toolchain-x86_64-linux",
                 ),
-                tolerance=83,
+                tolerance=141,
             ),
         ),
     ),

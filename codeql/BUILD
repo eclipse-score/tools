@@ -12,12 +12,25 @@
 # *******************************************************************************
 
 load("@rules_python//python:defs.bzl", "py_library")
+load(":queries/compile.bzl", "compiled_pack")
 
 exports_files([
     "__main__.py",
     "bazel_launchers.lua",
     "config.yaml",
+    "queries/ExtractedCompilations.ql",
+    "queries/qlpack.yml",
 ])
+
+# The query is compiled once per Bazel cache key, alongside the exact CodeQL
+# bundle and libraries it will run with. Its directory output also carries the
+# vendored dependencies required to run the compiled pack offline.
+compiled_pack(
+    name = "diagnostic_pack",
+    srcs = ["queries/ExtractedCompilations.ql", "queries/qlpack.yml"],
+    pack = "queries/qlpack.yml",
+    visibility = ["//visibility:public"],
+)
 
 # The runnable target is created by the `codeql_analysis` macro (defs.bzl).
 py_library(
