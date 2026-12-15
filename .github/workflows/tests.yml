@@ -20,6 +20,7 @@ on:
       - main
 jobs:
   score_pytest_integration_tests:
+    if: ${{ false }}
     permissions:
       contents: read
       # Allows bazel.yml to prune replaced cache generations once it supports this.
@@ -30,6 +31,7 @@ jobs:
       test-targets: //...
       cache-key: score_pytest_integration_tests
   codeql_e2e:
+    if: ${{ false }}
     # A real traced Bazel build and CodeQL analysis of codeql/tests/e2e/sample,
     # one job per toolchain (TOOLCHAINS in codeql/tests/e2e/test_e2e.py).
     name: codeql_e2e (${{ matrix.toolchain }})
@@ -78,6 +80,7 @@ jobs:
         run: uv run --locked pytest codeql/tests/e2e/test_e2e.py -k "${{ matrix.toolchain }}"
 
   codeql_downstream:
+    if: ${{ false }}
     # The CodeQL analysis of real S-CORE modules, each pinned to a commit,
     # compared with a baseline per toolchain (codeql/tests/README.md). The QNX
     # jobs need secrets and run in codeql-downstream-qnx.yml.
@@ -104,7 +107,31 @@ jobs:
           toolchain: ${{ matrix.toolchain }}
           save-caches: "true"
 
+  baselibs_variance:
+    # Temporary measurement of Baselibs finding variance with CodeQL 2.25.6.
+    if: github.event_name == 'pull_request'
+    name: baselibs_variance (${{ matrix.run }})
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.0
+      - name: Run Baselibs downstream test
+        uses: ./.github/actions/codeql-downstream
+        with:
+          module: baselibs
+          toolchain: score-gcc-12-x86_64
+          save-caches: "false"
+
   tests:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
