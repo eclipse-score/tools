@@ -43,3 +43,15 @@ codeql_analysis(
     ],
     targets = ["//sample:production"],
 )
+
+# Exercise filters and recategorization while analysing both standards.
+codeql_analysis(
+    name = "codeql_configured",
+    codescanning_config = ":filtered-queries.yml",
+    coding_standards_config = "recategorizations.yml",
+    suites = [
+        "misra-cpp:misra-cpp-default",
+        "cert-cpp:cert-cpp-default",
+    ],
+    targets = ["//sample:production"],
+)
