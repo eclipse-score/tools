@@ -158,42 +158,8 @@ see. Its limits:
 
 ## Architecture
 
-`codeql_analysis` creates a `py_binary` that runs `__main__.py` with the paths
-of the pinned tools as arguments. `bazel run` executes it in the calling
-workspace; it calls Bazel again for the traced build.
-
-```mermaid
-flowchart LR
-    macro["defs.bzl<br/>codeql_analysis"] -->|tool paths| cli
-    subgraph src["src/"]
-        cli["cli<br/>arguments, options, phases"]
-        database["database<br/>traced bazel build"]
-        analysis["analysis<br/>query pack"]
-        coding_standards["coding_standards<br/>recategorizations, reports"]
-        sarif["sarif<br/>normalization"]
-    end
-    lua["bazel_launchers.lua<br/>tracer configuration"] --> database
-    cli --> database --> db[(CodeQL database)]
-    cli --> analysis --> out[/"SARIF"/]
-    db --> analysis
-    cli --> coding_standards --> reports[/"analysis_reports/"/]
-    cli --> sarif
-```
-
-| Module | Responsibility |
-| --- | --- |
-| `cli` | Parses the arguments, resolves them into `options`, runs the phases. |
-| `options` | Resolved options of a run: tools, traced build, analysis. |
-| `database` | `codeql database init` with the tracer configuration, deviations, traced `bazel build`, `finalize`. |
-| `analysis` | Query pack and suite, `codeql database analyze`. |
-| `coding_standards` | Guideline recategorizations and compliance reports. |
-| `sarif` | Canonical order of rules, artifacts, results and paths. |
-
-The package is a uv workspace member for the unit tests and type checks only;
-it is not published as a wheel. Whether the analysis stays a nested
-`bazel run` or becomes a launcher outside Bazel is open, see the
-[next steps](https://github.com/eclipse-score/tools/issues/88#issuecomment-7395490779)
-of the decision record.
+The [architecture overview](docs/architecture.md) describes the traced build,
+analysis and outputs.
 
 ## Updating the pins
 
