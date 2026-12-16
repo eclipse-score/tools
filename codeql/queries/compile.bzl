@@ -34,7 +34,11 @@ trap 'rm -rf "$HOME"' EXIT
 # copying pack sources, so stage real copies before invoking it.
 mkdir "$HOME/src"
 cp -L "$(dirname "$2")/ExtractedCompilations.ql" "$2" "$HOME/src/"
-"$1" pack create --output="$3" -- "$HOME/src"
+"$1" pack create --output="$HOME/pack" -- "$HOME/src"
+# CodeQL writes <scope>/<name>/<version>. Expose the pack itself as the Bazel
+# output so consumers do not have to repeat its name and version from qlpack.yml.
+mkdir -p "$3"
+cp -a "$HOME"/pack/*/*/*/. "$3"/
 """,
         mnemonic = "CodeQLCompileDiagnostics",
         progress_message = "Compiling CodeQL diagnostic queries",

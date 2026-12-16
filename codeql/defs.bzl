@@ -97,7 +97,7 @@ def codeql_analysis(
         "--coding-standards-sources=$(rootpath {})".format(_CODING_STANDARDS_SOURCES),
         "--codescanning-config=$(rootpath {})".format(codescanning_config),
         "--extra-tracing-config=$(rootpath {})".format(_TRACING_CONFIG),
-        "--compilations-query=$(rootpath {})/score/codeql-diagnostics/0.0.0/ExtractedCompilations.ql".format(_DIAGNOSTIC_PACK),
+        "--compilations-query=$(rootpath {})/ExtractedCompilations.ql".format(_DIAGNOSTIC_PACK),
         "--suite={}".format(suite),
     ]
     if coding_standards_config:
