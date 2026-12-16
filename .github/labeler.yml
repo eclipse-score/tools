@@ -12,12 +12,18 @@
 # *******************************************************************************
 
 # The PR labels also serve as module prefixes for release tags.
+codeql:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "codeql/**"
+          - ".github/actions/codeql-downstream/**"
+          - ".github/workflows/codeql-*"
+
 cr-checker:
   - changed-files:
       - any-glob-to-any-file:
           - "cr_checker/**"
           - .pre-commit-hooks.yaml
-          - MODULE.bazel
 
 monorepo-release:
   - changed-files:
@@ -39,4 +45,3 @@ score-pytest:
   - changed-files:
       - any-glob-to-any-file:
           - "score_pytest/**"
-          - MODULE.bazel
