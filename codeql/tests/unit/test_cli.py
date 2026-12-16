@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -82,6 +83,31 @@ def test_analyze_database_rejects_an_existing_incomplete_database(
     run = resolve(args, workspace=tmp_path, cwd=tmp_path)
     with pytest.raises(cli.ExtractionError, match="extraction aborted"):
         cli.execute(run, tmp_path / "database")
+
+
+def test_failed_extraction_command_removes_previous_sarif(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    """A failed extraction query must not leave an old result available for upload."""
+    sarif = tmp_path / "codeql.sarif"
+    sarif.write_text("old result")
+
+    def fail_query(*_args: object) -> None:
+        raise subprocess.CalledProcessError(1, "codeql query run")
+
+    monkeypatch.setattr(cli, "check_extraction", fail_query)
+    args = [
+        *TOOL_ARGS,
+        "--suite=s.qls",
+        "--phase=analyze-database",
+        f"--database={tmp_path / 'db'}",
+        f"--output-dir={tmp_path}",
+    ]
+
+    with pytest.raises(subprocess.CalledProcessError):
+        cli.main(args)
+
+    assert not sarif.exists()
 
 
 def test_testonly_targets_are_excluded_unless_included():

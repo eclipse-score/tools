@@ -270,9 +270,11 @@ def main(argv: list[str] | None = None) -> int:
                 prefix="codeql_db_", dir=output_base
             ) as tmp:
                 execute(run, Path(tmp) / "db")
-    except ExtractionError as error:
+    except (ExtractionError, subprocess.CalledProcessError) as error:
         # A previous run's SARIF must not look like the result of this failed run.
         run.analysis.sarif.unlink(missing_ok=True)
+        if isinstance(error, subprocess.CalledProcessError):
+            raise
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
     return 0

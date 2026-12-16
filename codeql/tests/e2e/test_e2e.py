@@ -350,7 +350,10 @@ def test_the_sarif_has_a_code_scanning_category(production_alone: Analysis):
             "There was an error during this compilation",
         ),
     ],
-    ids=["missing-system-header", "missing-forced-header"],
+    ids=[
+        "score-gcc-12-x86_64-missing-system-header",
+        "score-gcc-12-x86_64-missing-forced-header",
+    ],
 )
 def test_extraction_error_fails_before_analysis(
     tmp_path: Path, tracer_options: str, error: str
