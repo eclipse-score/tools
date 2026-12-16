@@ -15,8 +15,8 @@
 
 > [!IMPORTANT]
 > **Limited and incomplete.** The analysis works, but it does not meet all of
-> its [use cases and requirements](docs/requirements.md) yet, and several
-> decisions are open in the [decision record](https://github.com/eclipse-score/tools/issues/88).
+> its [use cases and requirements](docs/requirements.md) yet. The
+> [design decisions](docs/decisions.md) explain the choices behind it.
 > The interface, defaults and outputs can still change incompatibly. Pin the
 > version you depend on.
 
