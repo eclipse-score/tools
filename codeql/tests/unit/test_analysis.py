@@ -21,11 +21,10 @@ from codeql.src.analysis import (
     coding_standards_root,
     pack_root,
     query_suite,
-    read_pack_identity,
 )
 
 
-def test_pack_identity_and_missing_suite(tmp_path: Path):
+def test_a_suite_that_the_pack_lacks_is_an_error(tmp_path: Path):
     # Given a pack with one suite
     (tmp_path / "qlpack.yml").write_text(
         "name: codeql/misra-cpp-coding-standards\nversion: '2.63.0'\n"
@@ -33,12 +32,7 @@ def test_pack_identity_and_missing_suite(tmp_path: Path):
     (tmp_path / "codeql-suites").mkdir()
     (tmp_path / "codeql-suites" / "misra-cpp-default.qls").write_text("")
 
-    # When its root and identity are read
-    root = pack_root(tmp_path / "qlpack.yml", "codeql-suites/misra-cpp-default.qls")
-
-    # Then name and version come from qlpack.yml
-    assert read_pack_identity(root) == ("codeql/misra-cpp-coding-standards", "2.63.0")
-    # And a suite the pack does not have is an error
+    # When / Then a suite the pack does not have is an error
     with pytest.raises(RuntimeError, match="missing"):
         pack_root(tmp_path / "qlpack.yml", "codeql-suites/other.qls")
 

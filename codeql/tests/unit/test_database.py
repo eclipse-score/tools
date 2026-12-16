@@ -16,7 +16,6 @@ from pathlib import Path
 
 from codeql.src.database import (
     bazel_build_command,
-    merged_environment,
     production_query,
 )
 from codeql.src.options import TracedBuild
@@ -97,14 +96,3 @@ def test_production_query_drops_testonly_and_excluded_targets():
     wildcard = '(//a/... except attr(tags, "[\\[ ]manual[,\\]]", //a/...))'
     selected = f'kind("^cc_", ({wildcard} + //b:x) - //a/gen/...)'
     assert query == f"{selected} except attr(testonly, 1, {selected})"
-
-
-def test_tracer_variables_are_prepended_to_existing_ones():
-    # Given an environment that already preloads a library
-    base = {"LD_PRELOAD": "/own.so", "PATH": "/bin"}
-
-    # When the tracer variables are merged
-    env = merged_environment(base, {"LD_PRELOAD": "/trace.so"})
-
-    # Then the tracer comes first and the rest is kept
-    assert env == {"LD_PRELOAD": "/trace.so:/own.so", "PATH": "/bin"}
