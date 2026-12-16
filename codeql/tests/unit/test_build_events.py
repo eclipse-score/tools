@@ -81,3 +81,24 @@ def test_compile_actions_with_parameter_files_are_not_silently_discarded(
     build_events.write_text("".join(json.dumps(event) + "\n" for event in events))
 
     assert compile_actions(build_events) == [CompileAction("//a:lib", None, True)]
+
+
+def test_compile_actions_of_build_tools_are_left_out(tmp_path: Path):
+    # Given one source compiled for the product and for a build tool
+    product = action_event("CppCompile", "//a:lib", True, GCC, "-c", "a/lib.cpp")
+    product["id"]["actionCompleted"]["configuration"] = {"id": "target"}
+    tool = action_event("CppCompile", "//a:lib", True, "gcc", "-c", "a/lib.cpp")
+    tool["id"]["actionCompleted"]["configuration"] = {"id": "exec"}
+    events = [
+        tool,
+        product,
+        {"id": {"configuration": {"id": "target"}}, "configuration": {"cpu": "k8"}},
+        {"id": {"configuration": {"id": "exec"}}, "configuration": {"isTool": True}},
+    ]
+    build_events = tmp_path / "build_events.json"
+    build_events.write_text("".join(json.dumps(event) + "\n" for event in events))
+
+    # When / Then only the one for the product is returned
+    assert compile_actions(build_events) == [
+        CompileAction("//a:lib", "a/lib.cpp", succeeded=True)
+    ]

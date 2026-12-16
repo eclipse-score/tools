@@ -24,6 +24,7 @@ input lists, which make a JSON execution log of a QNX build grow beyond 1 GB.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -74,8 +75,39 @@ def compile_action(event: dict[str, Any]) -> CompileAction | None:
     return compiled
 
 
-def compile_actions(build_events: Path) -> list[CompileAction]:
-    """The compile actions in a JSON build event file, in the order they finished."""
+def read_events(build_events: Path) -> Iterator[dict[str, Any]]:
+    """The events of a JSON build event file, one at a time: the file can be large."""
     with build_events.open(encoding="utf-8") as lines:
-        actions = (compile_action(json.loads(line)) for line in lines if line.strip())
-        return [action for action in actions if action is not None]
+        for line in lines:
+            if line.strip():
+                yield json.loads(line)
+
+
+def tool_configurations(build_events: Path) -> set[str]:
+    """Ids of the configurations in which Bazel builds tools for the build itself.
+
+    `isTool` marks them; Bazel leaves it out for the configurations of the
+    product.
+    """
+    return {
+        event["id"]["configuration"]["id"]
+        for event in read_events(build_events)
+        if event.get("configuration", {}).get("isTool")
+    }
+
+
+def compile_actions(build_events: Path) -> list[CompileAction]:
+    """The compile actions in a JSON build event file, in the order they finished.
+
+    Those of build tools, e.g. a code generator, are left out: they are not part
+    of the product, and CodeQL does not see them, because Bazel does not pass
+    `--action_env`, and with it the tracer, to them.
+    """
+    tools = tool_configurations(build_events)
+    actions = (
+        compile_action(event)
+        for event in read_events(build_events)
+        if event["id"].get("actionCompleted", {}).get("configuration", {}).get("id")
+        not in tools
+    )
+    return [action for action in actions if action is not None]

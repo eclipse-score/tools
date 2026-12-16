@@ -33,7 +33,9 @@ MISRA C++:2023 by default, and AUTOSAR C++ or CERT C++ on request
   The run fails if no compiler was traced, an extraction reported an error,
   or a successfully compiled C/C++ source is missing from the database. The
   latter check compares source paths with Bazel's build events; it does not
-  distinguish multiple compilations of the same source. The run also fails if
+  distinguish multiple compilations of the same source. Tools that Bazel
+  compiles only to run them during the build, e.g. code generators, are neither
+  analysed nor checked. The run also fails if
   a compile action passes its source in a parameter file, because it cannot be
   checked. The compiler list and
   failed and missing compilations are written to
