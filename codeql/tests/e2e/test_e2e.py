@@ -348,6 +348,56 @@ def test_the_sarif_has_a_code_scanning_category(production_alone: Analysis):
     assert production_alone.sarif_categories == ["codeql-production/"]
 
 
+@pytest.mark.parametrize(
+    ("tracer_options", "error"),
+    [
+        ("'-nostdinc', '-nostdinc++',", "cstdint"),
+        (
+            "'-include', '/nonexistent/forced-header.h',",
+            "There was an error during this compilation",
+        ),
+    ],
+    ids=[
+        "score-gcc-12-x86_64-missing-system-header",
+        "score-gcc-12-x86_64-missing-forced-header",
+    ],
+)
+def test_extraction_error_fails_before_analysis(
+    tmp_path: Path, tracer_options: str, error: str
+):
+    """The build succeeds, but CodeQL reports an error during extraction."""
+    bazel = shutil.which("bazelisk") or shutil.which("bazel")
+    if bazel is None:
+        pytest.fail("Bazel (bazelisk) is required for the end-to-end test")
+    config = (E2E.parents[1] / "bazel_launchers.lua").read_text()
+    mimic = "extractor, '--mimic', compiler,"
+    assert config.count(mimic) == 1
+    tracer = tmp_path / "tracer.lua"
+    tracer.write_text(config.replace(mimic, f"{mimic} {tracer_options}"))
+    # A previous successful run must not leave an uploadable stale SARIF.
+    (tmp_path / "codeql.sarif").write_text("old result")
+    run = subprocess.run(
+        [
+            bazel,
+            "run",
+            "//:codeql_production",
+            "--",
+            f"--output-dir={tmp_path}",
+            f"--bazel={bazel}",
+            "--build-config=score-gcc-12-x86_64",
+            f"--extra-tracing-config={tracer}",
+        ],
+        cwd=E2E,
+        capture_output=True,
+        text=True,
+    )
+    assert run.returncode == 1, run.stderr
+    assert "Extraction failed" in run.stderr
+    assert "production.cpp" in run.stderr
+    assert error in run.stderr
+    assert not (tmp_path / "codeql.sarif").exists()
+
+
 def test_the_sarif_has_sorted_rules_and_artifacts_with_valid_references(
     production_alone: Analysis,
     testonly_alone: Analysis,

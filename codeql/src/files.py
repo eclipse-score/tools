@@ -15,6 +15,9 @@
 from __future__ import annotations
 
 import os
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -34,3 +37,21 @@ def read_yaml(path: Path) -> dict[str, Any]:
     """Top-level mapping of a YAML file; empty if the file holds anything else."""
     data: object = yaml.safe_load(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
+
+
+@contextmanager
+def isolated_codeql_environment(
+    codeql: Path, directory: Path
+) -> Iterator[dict[str, str]]:
+    """Environment for CodeQL commands that read no user configuration.
+
+    An empty `$HOME` in `directory`, removed afterwards, keeps the user's
+    CodeQL configuration, such as `--rows`, out of the results and holds the
+    compilation cache of a query compiled from source. The CodeQL CLI comes
+    first on `PATH`, for scripts that call `codeql`.
+    """
+    env = dict(os.environ)
+    env["PATH"] = f"{codeql.parent}{os.pathsep}{env.get('PATH', '')}"
+    with tempfile.TemporaryDirectory(prefix="codeql_home_", dir=directory) as home:
+        env["HOME"] = home
+        yield env

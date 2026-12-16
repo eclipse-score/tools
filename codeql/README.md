@@ -28,6 +28,14 @@ CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding
   the given targets. CodeQL sees every compile action (see
   [Compilers](#compilers)), so rules across translation units work. Caches
   are bypassed for this build, so every action runs.
+- **Extraction check**: the database is checked before analysis.
+  The run fails if no compiler was traced or an extraction reported an error.
+  The compiler list and failed compilations are written to
+  `analysis_reports/<analysis-name>.extraction.json`. This checks only
+  compilations CodeQL saw: it cannot detect individual compilations missed by
+  the tracer. This check also applies to an existing database passed to
+  `--phase=analyze-database`. Bazel compiles the diagnostic query once and
+  caches the result.
 - **Pinned and offline**: CodeQL bundle, coding-standards sources and the
   pre-compiled query packs of the coding-standards release are Bazel
   repositories pinned by sha256. The queries of the analysis and of the

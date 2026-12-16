@@ -43,6 +43,8 @@ class Tools:
     coding_standards_sources: Path
     # Tracer configuration that extracts the compilations behind Bazel's launchers.
     tracing_config: Path
+    # Query that lists the compilations of a database.
+    compilations_query: Path
 
 
 @dataclass(frozen=True)
