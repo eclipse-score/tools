@@ -110,13 +110,6 @@ def test_failed_extraction_command_removes_previous_sarif(
     assert not sarif.exists()
 
 
-def test_testonly_targets_are_excluded_unless_included():
-    # When / Then testonly targets are excluded by default
-    assert not parse("--target=//a/...").include_testonly
-    # And included on request
-    assert parse("--target=//a/...", "--include-testonly").include_testonly
-
-
 def test_command_line_paths_are_relative_to_the_calling_directory(tmp_path: Path):
     # Given arguments with relative paths
     args = parse(

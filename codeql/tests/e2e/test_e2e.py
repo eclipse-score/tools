@@ -33,6 +33,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -86,12 +87,16 @@ class Analysis:
         integrity_report: Text of the database integrity report, which lists
             the extracted files and the extraction errors.
         deviations_report: Text of the deviations report.
+        sarif: The SARIF document.
+        output_files: Names of the files in the output directory.
     """
 
     sarif_categories: list[str]
     findings: frozenset[Finding]
     integrity_report: str
     deviations_report: str
+    sarif: dict[str, Any]
+    output_files: frozenset[str]
 
 
 def line_of(file: str, text: str) -> int:
@@ -179,6 +184,8 @@ def analyse(
         findings=read_findings(sarif_path),
         integrity_report=(reports / "database_integrity_report.md").read_text(),
         deviations_report=(reports / "deviations_report.md").read_text(),
+        sarif=sarif,
+        output_files=frozenset(path.name for path in output_dir.iterdir()),
     )
 
 
@@ -389,3 +396,36 @@ def test_extraction_error_fails_before_analysis(
     assert "production.cpp" in run.stderr
     assert error in run.stderr
     assert not (tmp_path / "codeql.sarif").exists()
+
+
+def test_the_sarif_has_sorted_rules_and_artifacts_with_valid_references(
+    production_alone: Analysis,
+    testonly_alone: Analysis,
+    all_without_testonly: Analysis,
+):
+    """The real analyses write sorted rules and artifacts with valid references."""
+    for analysis in (production_alone, testonly_alone, all_without_testonly):
+        for run in analysis.sarif["runs"]:
+            rules = [rule["id"] for rule in run["tool"]["driver"]["rules"]]
+            artifacts = run.get("artifacts", [])
+            uris = [artifact["location"]["uri"] for artifact in artifacts]
+            assert rules == sorted(rules)
+            assert uris == sorted(uris)
+            for position, artifact in enumerate(artifacts):
+                assert artifact["location"].get("index", position) == position
+            for result in run["results"]:
+                for index in (
+                    result.get("ruleIndex"),
+                    result.get("rule", {}).get("index"),
+                ):
+                    if index is not None:
+                        assert 0 <= index < len(rules)
+                        assert rules[index] == result["ruleId"]
+                for location in result.get("locations", []):
+                    artifact = location.get("physicalLocation", {}).get(
+                        "artifactLocation", {}
+                    )
+                    if "index" in artifact:
+                        assert "uri" not in artifact
+                        assert 0 <= artifact["index"] < len(artifacts)
+        assert not [name for name in analysis.output_files if "normalized" in name]
