@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 # Production code with known MISRA C++:2023 violations, see test_e2e.py.
 cc_library(
@@ -29,6 +29,32 @@ cc_library(
     testonly = True,
     srcs = ["test_helper.cpp"],
     deps = [":production"],
+)
+
+# Production code that includes a header written by a build tool, which Bazel
+# compiles for the machine that runs the build. All are manual, so that
+# //sample/... does not select the tool as a product target.
+cc_binary(
+    name = "generator",
+    srcs = ["generator.cpp"],
+    tags = ["manual"],
+)
+
+genrule(
+    name = "limit",
+    outs = ["limit.h"],
+    cmd = "$(execpath :generator) > $@",
+    tags = ["manual"],
+    tools = [":generator"],
+)
+
+cc_library(
+    name = "generated",
+    srcs = [
+        "generated.cpp",
+        "limit.h",
+    ],
+    tags = ["manual"],
 )
 
 # Not built by //sample/..., like any manual target in a wildcard pattern; its

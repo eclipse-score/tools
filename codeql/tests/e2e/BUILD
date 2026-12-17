@@ -27,6 +27,12 @@ codeql_analysis(
     targets = ["//sample:test_helper"],
 )
 
+# Production code that needs a build tool compiled by the same build.
+codeql_analysis(
+    name = "codeql_generated",
+    targets = ["//sample:generated"],
+)
+
 # Both C++ targets together, the way a module analyses its production code:
 # the testonly target is excluded by default.
 codeql_analysis(
