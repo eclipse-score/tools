@@ -25,7 +25,8 @@ Python CLI of `score_tools`, which
 3. finalizes the database, in a temporary directory of Bazel's output base,
 4. checks that CodeQL reported no errors and that the C/C++ files of Bazel's own
    compile steps (`CppCompile`) are in the database,
-5. analyses the database with the suite of the pre-compiled pack and writes the SARIF,
+5. analyses the database with the selected suites of the pre-compiled packs and
+   writes the SARIF,
 6. applies the guideline recategorizations and writes the compliance reports
    with the coding-standards scripts.
 
@@ -58,7 +59,7 @@ flowchart TB
 
     subgraph downloads["Pinned downloads (external repositories of the module's Bazel)"]
         codeql["CodeQL bundle<br/>CLI · tracer · C++ extractor"]
-        packs["coding-standards release<br/>MISRA C++ pack · scripts"]
+        packs["coding-standards release<br/>C++ packs · scripts"]
     end
 
     subgraph traced["Traced bazel build (inner, local, no caches)"]
@@ -97,7 +98,7 @@ flowchart TB
     query -. extracted paths .-> check
     database -. diagnostics .-> check
     check --> extraction_report
-    cli -->|5 analyze with pack| codeql
+    cli -->|5 analyze with packs| codeql
     packs -.-> codeql
     database --> codeql
     codeql --> sarif
@@ -120,7 +121,7 @@ flowchart LR
         cli["cli<br/>arguments, options, phases"]
         database["database<br/>traced bazel build"]
         extraction["extraction<br/>diagnostics and build events"]
-        analysis["analysis<br/>query pack"]
+        analysis["analysis<br/>query packs"]
         coding_standards["coding_standards<br/>recategorizations, reports"]
         sarif["sarif<br/>normalization"]
     end
@@ -143,7 +144,7 @@ flowchart LR
 | `database` | `codeql database init` with the tracer configuration, deviations, traced `bazel build`, `finalize`. |
 | `build_events` | Reads which C/C++ files the traced build compiled. |
 | `extraction` | Checks that CodeQL reported no errors and that the files of Bazel's `CppCompile` steps are in the database. |
-| `analysis` | Query pack and suite, `codeql database analyze`. |
+| `analysis` | Query packs and suites, `codeql database analyze`. |
 | `coding_standards` | Guideline recategorizations and compliance reports. |
 | `sarif` | Canonical order of rules, artifacts, results and paths. |
 | `files` | Paths and YAML, shared by the modules. |
