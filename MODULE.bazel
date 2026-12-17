@@ -127,22 +127,8 @@ codeql_release_pack(
 )
 
 codeql_release_pack(
-    name = "codeql_cert_c_pack",
-    pack_tarball = "cert-c-coding-standards.tgz",
-    packs_sha256 = CODEQL_CODING_STANDARDS_PACKS_SHA256,
-    packs_urls = [CODEQL_CODING_STANDARDS_PACKS_URL],
-)
-
-codeql_release_pack(
     name = "codeql_cert_cpp_pack",
     pack_tarball = "cert-cpp-coding-standards.tgz",
-    packs_sha256 = CODEQL_CODING_STANDARDS_PACKS_SHA256,
-    packs_urls = [CODEQL_CODING_STANDARDS_PACKS_URL],
-)
-
-codeql_release_pack(
-    name = "codeql_misra_c_pack",
-    pack_tarball = "misra-c-coding-standards.tgz",
     packs_sha256 = CODEQL_CODING_STANDARDS_PACKS_SHA256,
     packs_urls = [CODEQL_CODING_STANDARDS_PACKS_URL],
 )

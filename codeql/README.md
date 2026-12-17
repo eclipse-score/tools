@@ -22,8 +22,8 @@
 
 `codeql_analysis` defines a `bazel run` target that analyses C/C++ code with
 CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding-standards):
-MISRA C++:2023 by default, and AUTOSAR C++, CERT C++, MISRA C or CERT C on
-request ([Rule sets](#rule-sets)).
+MISRA C++:2023 by default, and AUTOSAR C++ or CERT C++ on request
+([Rule sets](#rule-sets)).
 
 - **Traced build**: the database is created by tracing a real `bazel build` of
   the given targets. CodeQL sees every compile action (see
@@ -117,8 +117,6 @@ over the database and end up in one SARIF.
 | `misra-cpp` | MISRA C++:2023 | `misra-cpp-default`, `-mandatory`, `-required`, `-advisory`, `-single-translation-unit` |
 | `autosar-cpp` | AUTOSAR C++ (R22-11) | `autosar-default`, `-required`, `-advisory`, `-audit`, `-single-translation-unit` |
 | `cert-cpp` | SEI CERT C++ (2016) | `cert-cpp-default`, `-l1`, `-l2`, `-l3`, `-single-translation-unit` |
-| `misra-c` | MISRA C | `misra-c-default`, `-mandatory`, `-required`, `-advisory`, `-audit`, `-strict` |
-| `cert-c` | SEI CERT C | `cert-c-default`, `-l1`, `-l2`, `-l3`, `-recommendation` |
 
 The table shows the main suites of release 2.63.0, `-l1` standing for
 `cert-cpp-l1` and so on. A suite that a pack lacks fails the run before the
@@ -146,9 +144,8 @@ query-filters:
 ```
 
 Bazel downloads only the packs that `suites` names. Deviations and guideline
-recategorizations of `coding-standards.yml` apply to every standard. The
-compliance reports cover the C++ standards; findings of MISRA C and CERT C are
-only in the SARIF.
+recategorizations of `coding-standards.yml` apply to every standard. MISRA C
+and CERT C are [not supported yet](https://github.com/eclipse-score/tools/issues/118).
 
 ## CI and GitHub Code Scanning
 

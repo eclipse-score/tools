@@ -15,13 +15,13 @@
 load("@rules_python//python:defs.bzl", "py_binary")
 
 _CODEQL = Label("@codeql_bundle//:cli")
-# The pre-compiled packs of the coding-standards release, by pack name:
-# their files and their qlpack.yml.
+# The pre-compiled C++ packs of the coding-standards release, by pack name:
+# their files and their qlpack.yml. The C packs are left out, because the
+# compliance reports would show their rules as C++ rules, see
+# https://github.com/eclipse-score/tools/issues/118.
 _PACKS = {
     "autosar-cpp": (Label("@codeql_autosar_cpp_pack//:pack"), Label("@codeql_autosar_cpp_pack//:pack/qlpack.yml")),
-    "cert-c": (Label("@codeql_cert_c_pack//:pack"), Label("@codeql_cert_c_pack//:pack/qlpack.yml")),
     "cert-cpp": (Label("@codeql_cert_cpp_pack//:pack"), Label("@codeql_cert_cpp_pack//:pack/qlpack.yml")),
-    "misra-c": (Label("@codeql_misra_c_pack//:pack"), Label("@codeql_misra_c_pack//:pack/qlpack.yml")),
     "misra-cpp": (Label("@codeql_misra_cpp_pack//:pack"), Label("@codeql_misra_cpp_pack//:pack/qlpack.yml")),
 }
 _PROCESS_CONFIG = Label("@codeql_coding_standards//:process_coding_standards_config")
@@ -70,9 +70,9 @@ def codeql_analysis(
         keep_going: Build with `--keep_going` and analyse what was built even
             if some targets fail; the database integrity report shows the result.
         suites: Query suites as `<pack>:<suite>`, e.g. `"cert-cpp:cert-cpp-l1"`,
-            run together on one database. Packs: autosar-cpp, cert-c, cert-cpp,
-            misra-c, misra-cpp; a suite is a file of the pack's
-            `codeql-suites/`, without `.qls` (see "Rule sets" in the README).
+            run together on one database. Packs: autosar-cpp, cert-cpp,
+            misra-cpp; a suite is a file of the pack's `codeql-suites/`,
+            without `.qls` (see "Rule sets" in the README).
         coding_standards_config: Workspace-relative path of the
             `coding-standards.yml` whose guideline recategorizations are applied
             to the SARIF. Deviations are picked up from every
