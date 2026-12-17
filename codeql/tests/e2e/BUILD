@@ -44,7 +44,8 @@ codeql_analysis(
     targets = ["//sample:production"],
 )
 
-# Exercise filters and recategorization while analysing both standards.
+# Both standards with a changed configuration: filtered-queries.yml turns one rule
+# off, recategorizations.yml makes one rule stricter.
 codeql_analysis(
     name = "codeql_configured",
     codescanning_config = ":filtered-queries.yml",

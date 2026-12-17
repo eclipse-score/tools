@@ -474,7 +474,10 @@ def test_suites_of_two_standards_run_together(
 def configured_sarif(
     request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
 ) -> dict[str, Any]:
-    """Create and analyse a database separately using paths relative to a subdirectory."""
+    """Create a database in one run and analyse it in a second one.
+
+    Both runs start in a subdirectory and get relative paths.
+    """
     bazel = shutil.which("bazelisk") or shutil.which("bazel")
     if bazel is None:
         pytest.fail("Bazel (bazelisk) is required for the end-to-end test")
@@ -500,7 +503,7 @@ def configured_sarif(
 def test_query_filter_excludes_goto_but_keeps_union_findings(
     configured_sarif: dict[str, Any],
 ):
-    """filtered-queries.yml excludes the goto query; the sample also has union findings."""
+    """filtered-queries.yml turns the goto rule off; the union rule still has findings."""
     rules = {
         result["ruleId"]
         for run in configured_sarif["runs"]
@@ -513,7 +516,7 @@ def test_query_filter_excludes_goto_but_keeps_union_findings(
 def test_recategorization_changes_the_obligation_in_sarif(
     configured_sarif: dict[str, Any],
 ):
-    """RULE-12-3-1 changes from required to mandatory, preserving its original obligation."""
+    """RULE-12-3-1 becomes mandatory; the SARIF still shows that it was required."""
     rules = [
         rule
         for run in configured_sarif["runs"]
