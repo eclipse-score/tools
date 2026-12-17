@@ -94,10 +94,10 @@ def compile_actions(build_events: Path) -> list[CompileAction]:
     variables (`--action_env`), which Bazel does not pass to build tools.
     """
     tools = tool_configurations(build_events)
-    actions = (
-        compile_action(event)
+    return [
+        action
         for event in read_events(build_events)
         if event["id"].get("actionCompleted", {}).get("configuration", {}).get("id")
         not in tools
-    )
-    return [action for action in actions if action is not None]
+        and (action := compile_action(event)) is not None
+    ]

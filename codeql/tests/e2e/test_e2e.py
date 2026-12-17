@@ -441,10 +441,17 @@ def test_extraction_error_fails_before_analysis(
 
 @pytest.mark.parametrize("build_config", ["score-gcc-12-x86_64"])
 def test_untraced_compiler_fails_before_analysis(tmp_path: Path, build_config: str):
-    """A successful build must fail analysis if its compiler was not traced."""
+    """
+    Given a build that works, but whose compiler CodeQL cannot see
+    When it is analysed
+    Then the run fails and names the missing file, instead of finding nothing
+    """
     bazel = shutil.which("bazelisk") or shutil.which("bazel")
     if bazel is None:
         pytest.fail("Bazel (bazelisk) is required for the end-to-end test")
+    # The S-CORE GCC is statically linked, so CodeQL only sees it with the help of
+    # bazel_launchers.lua. This config file replaces it and leaves that help out: it
+    # only has CodeQL's own rules for finding a compiler.
     tracer = tmp_path / "tracer.lua"
     tracer.write_text(
         "function GetCompatibleVersions() return {'1.0.0'} end\n"

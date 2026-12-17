@@ -176,6 +176,9 @@ def create_database(
     )
 
     seed = datetime.datetime.now().strftime("%Y%m%d%H%M%S%f")
+    # /tmp is fine here, unlike for the database: Bazel itself writes the build
+    # events. The database is written by the build steps, and in Bazel's sandbox
+    # they have their own private /tmp.
     with tempfile.TemporaryDirectory(prefix="codeql_build_events_") as tmp:
         build_events = Path(tmp) / "build_events.json"
         command = bazel_build_command(

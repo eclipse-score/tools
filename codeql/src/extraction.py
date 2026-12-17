@@ -29,8 +29,12 @@ class ExtractionError(RuntimeError):
     """The database is missing compilations or has extraction errors."""
 
 
-# C/C++ sources; CppCompile also includes headers and assembler.
+# The C/C++ files that must be in the database. Bazel's CppCompile steps can also
+# be for headers and assembler files, which are not checked: CodeQL does not read
+# assembler, and it reads a header as part of each source file that includes it.
 SOURCE_SUFFIXES = frozenset({".c", ".cc", ".cpp", ".cxx", ".c++", ".C"})
+# Keeps the error message readable if many files are missing. The number is
+# arbitrary; the extraction report always lists all of them.
 MAX_LISTED_MISSING = 20
 
 
@@ -94,6 +98,9 @@ def check_extraction(
         ]
     )
     extracted_paths = {str(path) for path, _ in compiled}
+    # Bazel compiles through symlinks, but the database has the real paths.
+    # Sorted, because a parallel build finishes its steps in a different order
+    # each time, and the report should not change with it.
     missing = (
         []
         if execroot is None
