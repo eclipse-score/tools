@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -76,6 +77,8 @@ def test_analyze_database_rejects_an_existing_incomplete_database(
     def unexpected_analysis(*_args: object) -> None:
         pytest.fail("analysis must not run after the extraction check fails")
 
+    # The pack of these arguments does not exist.
+    monkeypatch.setattr(cli, "resolve_suites", Mock())
     monkeypatch.setattr(cli, "check_extraction", reject)
     monkeypatch.setattr(cli, "analyse", unexpected_analysis)
     args = parse("--phase=analyze-database", "--database=db", "--output-dir=out")
@@ -94,6 +97,8 @@ def test_failed_extraction_command_removes_previous_sarif(
     def fail_query(*_args: object) -> None:
         raise subprocess.CalledProcessError(1, "codeql query run")
 
+    # The pack of these arguments does not exist.
+    monkeypatch.setattr(cli, "resolve_suites", Mock())
     monkeypatch.setattr(cli, "check_extraction", fail_query)
     args = [
         *TOOL_ARGS,
@@ -163,3 +168,36 @@ def test_a_suite_without_its_pack_is_rejected(capsys: pytest.CaptureFixture[str]
 
     # Then the error shows the expected form
     assert "<pack>:<suite>" in capsys.readouterr().err
+
+
+def test_a_misspelled_suite_fails_before_the_build(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
+    # Given a pack without the requested suite, and the SARIF of an earlier run
+    suites = tmp_path / "pack" / "codeql-suites"
+    suites.mkdir(parents=True)
+    (suites / "cert-cpp-l1.qls").write_text("")
+    sarif = tmp_path / "codeql.sarif"
+    sarif.write_text("old result")
+    build = Mock()
+    monkeypatch.setattr(cli, "create_database", build)
+
+    # When the analysis runs
+    exit_code = cli.main(
+        [
+            *TOOL_ARGS,
+            f"--pack=cert-cpp={tmp_path}/pack/qlpack.yml",
+            "--suite=cert-cpp:cert-cpp-l11",
+            "--target=//a/...",
+            f"--database={tmp_path}/db",
+            f"--output-dir={tmp_path}",
+        ]
+    )
+
+    # Then it fails with the suites of the pack, without a build or a stale SARIF
+    assert exit_code == 1
+    assert "are: cert-cpp-l1" in capsys.readouterr().err
+    build.assert_not_called()
+    assert not sarif.exists()

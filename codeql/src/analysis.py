@@ -27,6 +27,10 @@ from .options import Analysis, QuerySuite, Tools
 SUITES_DIR = "codeql-suites"
 
 
+class SuiteError(RuntimeError):
+    """A configured query suite does not exist."""
+
+
 @dataclass(frozen=True)
 class PackSuite:
     """A query suite with the pack that holds it."""
@@ -48,7 +52,7 @@ class PackSuite:
 def resolve_suite(packs: dict[str, Path], suite: QuerySuite) -> PackSuite:
     """Find a suite in the pre-compiled packs; fails if the pack or the suite is missing."""
     if suite.pack not in packs:
-        raise RuntimeError(
+        raise SuiteError(
             f"Query suite '{suite}': pack '{suite.pack}' is not available; "
             f"name it in the `suites` of the codeql_analysis target"
         )
@@ -56,12 +60,19 @@ def resolve_suite(packs: dict[str, Path], suite: QuerySuite) -> PackSuite:
     path = f"{SUITES_DIR}/{suite.name}.qls"
     if not (root / path).is_file():
         available = sorted(file.stem for file in (root / SUITES_DIR).glob("*.qls"))
-        raise RuntimeError(
+        raise SuiteError(
             f"Query suite '{suite}' is missing; the suites of pack "
             f"'{suite.pack}' are: {', '.join(available)}"
         )
     name, version = read_pack_identity(root)
     return PackSuite(root, name, version, path)
+
+
+def resolve_suites(tools: Tools, analysis: Analysis) -> list[PackSuite]:
+    """Find all suites of the analysis; none if it runs a single query instead."""
+    if analysis.query_spec:
+        return []
+    return [resolve_suite(tools.packs, suite) for suite in analysis.suites]
 
 
 def coding_standards_root(common_qlpack: Path) -> Path:
@@ -118,7 +129,7 @@ def analyze_database(tools: Tools, analysis: Analysis, database: Path) -> Path:
         queries = [analysis.query_spec]
         packs = f"--additional-packs={coding_standards_root(tools.coding_standards_sources)}"
     else:
-        suites = [resolve_suite(tools.packs, suite) for suite in analysis.suites]
+        suites = resolve_suites(tools, analysis)
         combined = query_suite(
             suites,
             analysis.codescanning_config,

@@ -28,7 +28,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .analysis import analyze_database
+from .analysis import SuiteError, analyze_database, resolve_suites
 from .coding_standards import recategorize_sarif, write_analysis_report
 from .database import create_database
 from .extraction import ExtractionError, check_extraction
@@ -254,6 +254,8 @@ def analyse(run: Run, database: Path) -> Path:
 
 def execute(run: Run, database: Path) -> None:
     """Execute the phases of the run on a database directory."""
+    # Reports a misspelled suite before the build, which can take long.
+    resolve_suites(run.tools, run.analysis)
     if run.phase is not Phase.ANALYZE_DATABASE:
         create_database(
             run.tools,
@@ -289,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
                 prefix="codeql_db_", dir=output_base
             ) as tmp:
                 execute(run, Path(tmp) / "db")
-    except (ExtractionError, subprocess.CalledProcessError) as error:
+    except (SuiteError, ExtractionError, subprocess.CalledProcessError) as error:
         # A previous run's SARIF must not look like the result of this failed run.
         run.analysis.sarif.unlink(missing_ok=True)
         if isinstance(error, subprocess.CalledProcessError):

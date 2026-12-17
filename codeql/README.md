@@ -121,8 +121,8 @@ over the database and end up in one SARIF.
 | `cert-c` | SEI CERT C | `cert-c-default`, `-l1`, `-l2`, `-l3`, `-recommendation` |
 
 The table shows the main suites of release 2.63.0, `-l1` standing for
-`cert-cpp-l1` and so on. A suite that a pack lacks fails the run with the
-list of the suites it has. For example, MISRA C++ together
+`cert-cpp-l1` and so on. A suite that a pack lacks fails the run before the
+build, with the list of the suites it has. For example, MISRA C++ together
 with the CERT C++ rules of level 1:
 
 ```starlark
