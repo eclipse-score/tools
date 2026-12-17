@@ -10,15 +10,16 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""C/C++ compile actions of the traced build, from its build events.
+"""Reads which C/C++ files the traced build compiled.
 
-The traced build writes its Build Event Protocol stream as JSON lines
-(`--build_event_json_file`), with an `ActionExecuted` event for every action
-it executed (`--build_event_publish_all_actions`): its mnemonic, label,
-success and command line. Unlike `bazel aquery`, this is what actually ran:
-no action of a target that failed or was skipped, and exactly the configured
-targets and configurations of the build. Unlike an execution log, it holds no
-input lists, which make a JSON execution log of a QNX build grow beyond 1 GB.
+Bazel can write a log of its build, the "build events", with one JSON object per
+line (`--build_event_json_file`). With `--build_event_publish_all_actions`, the
+log has an entry for every command that Bazel ran: its type, its target, the
+command line and whether it worked.
+
+Why not `bazel aquery`? It lists the commands that Bazel could run, not those
+that it did run. Why not Bazel's execution log? It also lists all input files of
+every command, so it grows beyond 1 GB for a QNX build.
 """
 
 from __future__ import annotations
@@ -88,9 +89,9 @@ def tool_configurations(build_events: Path) -> set[str]:
 def compile_actions(build_events: Path) -> list[CompileAction]:
     """The compile actions in a JSON build event file, in the order they finished.
 
-    Those of build tools, e.g. a code generator, are left out: they are not part
-    of the product, and CodeQL does not see them, because Bazel does not pass
-    `--action_env`, and with it the tracer, to them.
+    Build tools, e.g. a code generator, are left out. They are not part of the
+    product, and CodeQL cannot see them: it is switched on by environment
+    variables (`--action_env`), which Bazel does not pass to build tools.
     """
     tools = tool_configurations(build_events)
     actions = (

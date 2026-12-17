@@ -10,7 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Check extracted compilations against CodeQL diagnostics and the traced build."""
+"""Check that the CodeQL database has all compiled files, without errors."""
 
 from __future__ import annotations
 
@@ -75,7 +75,11 @@ def check_extraction(
     actions: list[CompileAction] | None = None,
     execroot: Path | None = None,
 ) -> None:
-    """Reject failed or missing extractions, including those missed by the tracer."""
+    """Fail if CodeQL reported errors or did not see all compiled files.
+
+    `actions` and `execroot` come from the traced build. Without them, e.g. for a
+    database of an earlier run, missing files cannot be found.
+    """
     decoded = query_compilations(tools, analysis, database)
     compilers = decoded.get("compilers", {}).get("tuples", [])
     compiled = decoded.get("compiledFiles", {}).get("tuples", [])

@@ -29,18 +29,18 @@ MISRA C++:2023 by default, and AUTOSAR C++ or CERT C++ on request
   the given targets. CodeQL sees every compile action (see
   [Compilers](#compilers)), so rules across translation units work. Caches
   are bypassed for this build, so every action runs.
-- **Extraction check**: the database is checked before analysis.
-  The run fails if no compiler was traced, an extraction reported an error,
-  or a successfully compiled C/C++ source is missing from the database. The
-  latter check compares source paths with Bazel's build events; it does not
-  distinguish multiple compilations of the same source. Tools that Bazel
-  compiles only to run them during the build, e.g. code generators, are neither
-  analysed nor checked. The compiler list and failed and missing compilations
-  are written to
-  `analysis_reports/<analysis-name>.extraction.json`. For an existing database
-  passed to `--phase=analyze-database`, only CodeQL's own extraction errors and
-  compiler list can be checked because the build events are unavailable. Bazel
-  compiles the diagnostic query once and caches the result.
+- **Extraction check**: before the analysis, the database is checked for
+  completeness. The run fails if
+  - CodeQL saw no compiler at all,
+  - CodeQL reported an error for a file, or
+  - Bazel compiled a C/C++ file that is not in the database.
+
+  If a file is compiled more than once, it only has to be in the database once.
+  Build tools, e.g. code generators, are neither analysed nor checked. The
+  compilers that CodeQL saw and all failed or missing files are listed in
+  `analysis_reports/<analysis-name>.extraction.json`. With
+  `--phase=analyze-database` there is no build, so the last check is skipped.
+  The check uses a small CodeQL query, which Bazel compiles once and caches.
 - **Pinned and offline**: CodeQL bundle, coding-standards sources and the
   pre-compiled query packs of the coding-standards release are Bazel
   repositories pinned by sha256. The queries of the analysis and of the
