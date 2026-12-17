@@ -15,45 +15,51 @@
 
 ## Context
 
-CodeQL's tracer is loaded into dynamically linked processes. The S-CORE GCC
-is statically linked, so CodeQL cannot observe its compilations directly. The
-analysis should use the product compiler and its configuration without requiring
-changes to each toolchain.
+CodeQL can only watch programs that are dynamically linked. The S-CORE GCC is
+statically linked, so CodeQL does not see it.
+
+We want to analyse the code with the compiler that builds the product, and we do
+not want to change every toolchain for this.
 
 ## Decision
 
-Use a CodeQL tracer configuration to observe Bazel's dynamically linked local
-action launchers. It obtains compiler commands from the launchers and invokes
-the CodeQL extractor for them. Dynamically linked compilers remain visible to
-CodeQL's normal tracing.
+Bazel starts each of its build steps, e.g. compiling one file, through a small
+helper program, the launcher. The launcher is dynamically linked, so CodeQL can
+watch it. If the step is a compiler command, our CodeQL config file reads it from
+the launcher and passes it to CodeQL.
 
-The integration is owned by `score_tools` and leaves the product toolchain
-unchanged. See the [architecture](../architecture.md) and
-[compiler documentation](../../README.md#compilers) for the implementation and
-supported toolchains.
+CodeQL still sees dynamically linked compilers by itself.
+
+The config file is part of `score_tools`. The toolchain of the product does not
+change. The [architecture](../architecture.md) shows how it works, and the
+[compiler documentation](../../README.md#compilers) lists the supported
+toolchains.
 
 ## Alternatives considered
 
-- **Toolchain-provided wrapper:** A dynamically linked shell wrapper makes a
-  static compiler visible to the tracer. It requires the toolchain to provide
-  and maintain the wrapper and covers only toolchains that implement it.
-- **Caller-provided wrapper through a toolchain hook:** The caller owns the
-  wrapper, but each toolchain still needs to provide the hook.
-- **Dynamically linked GCC:** CodeQL can observe it directly, but rebuilding the
-  compiler changes the host library requirements for every build using it.
-- **Analyse with a different compiler:** A dynamically linked compiler such as
-  Clang can produce a database, but its headers, predefined macros and
-  compilation behavior can differ from the product compiler.
+- **Wrapper script in the toolchain:** The toolchain starts the compiler through
+  a shell script, which CodeQL can see. Every toolchain would have to add and
+  maintain such a script.
+- **Wrapper script from the project:** The project brings its own script, but
+  every toolchain must offer a way to plug it in.
+- **Dynamically linked GCC:** CodeQL can see it directly. But the compiler then
+  needs matching libraries on every machine that builds with it.
+- **Another compiler for the analysis:** CodeQL can see Clang, for example. But
+  its headers and predefined macros differ from those of the product compiler,
+  so it can see different code.
 
 ## Consequences
 
-- The product compiler can be analysed without modifying the toolchain.
-- The approach depends on local Bazel launcher command lines and CodeQL tracer
-  interfaces, including the extractor's handling of duplicate compilations.
-  These interfaces can change; end-to-end and downstream tests check supported
-  combinations when Bazel or CodeQL is upgraded.
-- Compiler commands must be recognizable by the tracer configuration. A new
-  compiler or execution strategy may require an adaptation and verification.
+- We can analyse with the product compiler and do not change the toolchain.
+- CodeQL still misses a statically linked compiler that is started by a script,
+  e.g. in a `genrule` or with `rules_foreign_cc`. The launcher then only shows
+  the script. The extraction check does not find this either.
+- We depend on internals of Bazel and CodeQL: the command line of the launcher,
+  the format of the config file, and how CodeQL skips a file that it has already
+  seen. They can change with a new version. Our end-to-end tests and the tests
+  with other repositories check this when we upgrade Bazel or CodeQL.
+- Our config file must recognise the compiler command. A new compiler, or a new
+  way for Bazel to start it, can need a change there.
 
 ## Further information
 

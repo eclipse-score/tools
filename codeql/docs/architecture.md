@@ -23,16 +23,16 @@ Python CLI of `score_tools`, which
    toolchain: CodeQL's tracer sees Bazel's action launchers and extracts each
    compilation (see [Compilers](../README.md#compilers)),
 3. finalizes the database, in a temporary directory of Bazel's output base,
-4. checks CodeQL's extraction diagnostics and compares the database with the
-   C/C++ compile actions in Bazel's build events,
+4. checks that CodeQL reported no errors and that the C/C++ files of Bazel's own
+   compile steps (`CppCompile`) are in the database,
 5. analyses the database with the suite of the pre-compiled pack and writes the SARIF,
 6. applies the guideline recategorizations and writes the compliance reports
    with the coding-standards scripts.
 
-When analysing an existing database, the build events are unavailable; the
-check still rejects extraction errors and databases without a traced compiler.
-The comparison matches source paths, not distinct compilations of the same
-source. See [Extraction check](../README.md) for its limits.
+Bazel's build events, a log of the build, tell which files were compiled. A
+database from an earlier run has no such log, so step 4 then only looks for
+errors and for a database without any compiler. The limits of the check are in
+the [README](../README.md), under "Extraction check".
 
 Boxes are locations, solid arrows the steps, dotted arrows inputs and
 configuration.
@@ -141,8 +141,8 @@ flowchart LR
 | `cli` | Parses the arguments, resolves them into `options`, runs the phases. |
 | `options` | Resolved options of a run: tools, traced build, analysis. |
 | `database` | `codeql database init` with the tracer configuration, deviations, traced `bazel build`, `finalize`. |
-| `build_events` | Reads the compile actions executed by the traced build. |
-| `extraction` | Checks CodeQL's diagnostics against the database and compares extracted files with the build's compile actions. |
+| `build_events` | Reads which C/C++ files the traced build compiled. |
+| `extraction` | Checks that CodeQL reported no errors and that the files of Bazel's `CppCompile` steps are in the database. |
 | `analysis` | Query pack and suite, `codeql database analyze`. |
 | `coding_standards` | Guideline recategorizations and compliance reports. |
 | `sarif` | Canonical order of rules, artifacts, results and paths. |

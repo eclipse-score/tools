@@ -13,9 +13,9 @@
 
 # CodeQL design decisions
 
-These records explain the context, alternatives and consequences of the
-architectural choices behind the CodeQL integration. The
-[architecture](architecture.md) describes the current implementation.
+These pages explain why our CodeQL setup works the way it does, what else we
+considered, and what the downsides are. The [architecture](architecture.md) shows
+how it works today.
 
 - [Trace the Bazel build for CodeQL extraction](decisions/traced-build.md)
 - [Extract compilations from statically linked compilers](decisions/static-compilers.md)

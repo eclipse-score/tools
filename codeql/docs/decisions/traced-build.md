@@ -15,48 +15,59 @@
 
 ## Context
 
-CodeQL builds a C/C++ database by observing compiler invocations. Bazel can
-reuse cached actions without running a compiler, so a normal incremental build
-may leave source files out of the database. The analysis must observe the
-compilations of the selected production targets, including their dependencies.
+CodeQL watches the compiler and stores the code that it sees in a database. The
+rules then run on this database.
+
+Bazel does not start the compiler if it already has the result in its cache.
+CodeQL then sees nothing, and the file is missing from the database. But we need
+all selected production code in the database, including its dependencies.
 
 ## Decision
 
-Run the Bazel build under the CodeQL tracer with action caches disabled. By
-default, select non-`testonly` C/C++ targets and build their dependencies.
+Run a real Bazel build while CodeQL watches, with Bazel's caches turned off. By
+default, build those of the selected targets that are C/C++ and not `testonly`,
+and their dependencies. The project selects them with `targets`, e.g.
+`//score/...`.
 
-This follows CodeQL's traced-build workflow and leaves Bazel responsible for
-which actions to execute. The integration does not need to reconstruct and
-replay compiler commands.
+This is how CodeQL is meant to be used. Bazel decides what to compile, and we do
+not have to rebuild the compiler commands ourselves.
 
 ## Alternative considered
 
-Build compilation prerequisites, export compiler commands with `bazel aquery`,
-filter them and replay them under CodeQL. A prerequisite build is necessary
-because `aquery` alone does not materialize generated headers, sources or
-toolchains. The exported action graph can also contain actions that the build
-does not execute, so the replay needs filtering.
+Ask Bazel for the compiler commands with `bazel aquery` and run them again while
+CodeQL watches. This has two problems:
 
-Replay can be faster with a warm Bazel cache. In a historical baselibs comparison
-of 20 runs per variant, its median was 2:37 with a warm cache and 4:18 without;
-the traced build took 4:17 with a CodeQL compile cache. These measurements used
-an earlier implementation and a subset of baselibs; they are not current
-performance guarantees.
+- It still needs a build first, because `aquery` does not create generated files
+  and does not prepare the toolchain.
+- The list can also contain commands that the build never runs. We would have to
+  filter them out.
+
+It can be faster if Bazel's cache is already filled. We compared both on
+baselibs, with 20 runs each:
+
+| Variant | Median time (min:s) |
+| --- | --- |
+| Run the commands again, filled cache | 2:37 |
+| Run the commands again, empty cache | 4:18 |
+| Real build, with a CodeQL compile cache | 4:17 |
+
+We measured this with an older version and only a part of baselibs, so today's
+times can differ.
 
 ## Consequences
 
-- The analysis observes the selected build's actual compilations, including
-  dependencies; it does not depend on reconstructing their commands.
-- The build cannot reuse action caches and may take longer, particularly when a
-  normal build would be mostly cached. Reconsider replay if CI time becomes a
-  significant problem.
-- Compilations from dependencies, including third-party code, can be extracted.
-  The CodeQL database and its SARIF report do not necessarily contain the same
-  set of files.
-- Selection relies on targets being marked `testonly`. Code compiled only by
-  rules outside the selected C/C++ targets and their dependencies is not covered.
-- CodeQL must be able to observe the compiler. The separate
-  [static compiler decision](static-compilers.md) covers the S-CORE GCC.
+- CodeQL sees the real compiler commands of the product code, including
+  dependencies. It does not see build tools, e.g. code generators.
+- The build cannot use Bazel's caches, so it can take longer than a normal
+  build. If CI time becomes a real problem, we should look at the alternative
+  again.
+- The database can also contain third-party code from dependencies. The SARIF
+  report does not always cover the same files as the database.
+- Test code is only left out if its targets are marked `testonly`.
+- Code is not analysed if it is compiled only by other rules, outside the
+  selected C/C++ targets and their dependencies.
+- CodeQL must be able to see the compiler. For the S-CORE GCC this needs extra
+  work and has limits, see [static compilers](static-compilers.md).
 
 ## Further information
 
