@@ -117,6 +117,22 @@ codeql_coding_standards(
     urls = ["https://github.com/github/codeql-coding-standards/archive/refs/tags/v{}.tar.gz".format(CODEQL_CODING_STANDARDS_VERSION)],
 )
 
+# One repository per pre-compiled coding-standards pack (see _PACKS in
+# codeql/defs.bzl); Bazel fetches only those whose suites a target runs.
+codeql_release_pack(
+    name = "codeql_autosar_cpp_pack",
+    pack_tarball = "autosar-cpp-coding-standards.tgz",
+    packs_sha256 = CODEQL_CODING_STANDARDS_PACKS_SHA256,
+    packs_urls = [CODEQL_CODING_STANDARDS_PACKS_URL],
+)
+
+codeql_release_pack(
+    name = "codeql_cert_cpp_pack",
+    pack_tarball = "cert-cpp-coding-standards.tgz",
+    packs_sha256 = CODEQL_CODING_STANDARDS_PACKS_SHA256,
+    packs_urls = [CODEQL_CODING_STANDARDS_PACKS_URL],
+)
+
 codeql_release_pack(
     name = "codeql_misra_cpp_pack",
     pack_tarball = "misra-cpp-coding-standards.tgz",
