@@ -496,7 +496,12 @@ def configured_sarif(
     subprocess.run([*args, "--phase=create-database"], cwd=SAMPLE, check=True)
     assert database.is_dir()
     assert not (output / "codeql.sarif").exists()
-    subprocess.run([*args, "--phase=analyze-database"], cwd=SAMPLE, check=True)
+    # A second build would fail with this Bazel, so the saved database must be used.
+    subprocess.run(
+        [*args, "--phase=analyze-database", "--bazel=/bin/false"],
+        cwd=SAMPLE,
+        check=True,
+    )
     return json.loads((output / "codeql.sarif").read_text())
 
 
@@ -513,6 +518,17 @@ def test_query_filter_excludes_goto_but_keeps_union_findings(
     assert UNION_RULE in rules
 
 
+def test_query_filter_keeps_both_standards(configured_sarif: dict[str, Any]):
+    """With query filters, the rules of MISRA C++ and CERT C++ still run together."""
+    packs = {
+        extension["name"]
+        for run in configured_sarif["runs"]
+        for extension in run["tool"]["extensions"]
+    }
+    assert "codeql/misra-cpp-coding-standards" in packs
+    assert "codeql/cert-cpp-coding-standards" in packs
+
+
 def test_recategorization_changes_the_obligation_in_sarif(
     configured_sarif: dict[str, Any],
 ):
@@ -525,5 +541,6 @@ def test_recategorization_changes_the_obligation_in_sarif(
     ]
     assert len(rules) == 1
     tags = rules[0]["properties"]["tags"]
-    assert "external/misra/obligation/mandatory" in tags
+    obligations = [tag for tag in tags if tag.startswith("external/misra/obligation/")]
+    assert obligations == ["external/misra/obligation/mandatory"]
     assert "external/misra/original-obligation/required" in tags
