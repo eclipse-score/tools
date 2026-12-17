@@ -13,9 +13,10 @@
 """CodeQL C/C++ analysis of a traced Bazel build against coding standards.
 
 The database is created by tracing a real `bazel build` (compiler and linker
-invocations), so no compile commands have to be replayed. The queries come from
-pre-compiled codeql-coding-standards release packs; deviations and guideline
-recategorizations use the coding standards' own `coding-standards.yml` mechanism.
+invocations), so no compile commands have to be replayed. The queries come
+already compiled, from the codeql-coding-standards release and, on request, from
+CodeQL itself. Deviations and guideline recategorizations use the coding
+standards' own `coding-standards.yml` mechanism.
 Run through the `codeql_analysis` macro (see defs.bzl).
 """
 

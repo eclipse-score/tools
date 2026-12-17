@@ -20,7 +20,9 @@
   deviation record. Each C++ target is analysed on its own and both together,
   and the production target with the MISRA C++ and CERT C++ suites at once,
   with every toolchain in `TOOLCHAINS`: the S-CORE GCC 12 and 15 for x86_64
-  and aarch64, and LLVM. Each toolchain is a config in `e2e/.bazelrc`.
+  and aarch64, and LLVM. One more analysis runs CodeQL's own queries together
+  with MISRA C++, only with the S-CORE GCC 12 for x86_64.
+  Each toolchain is a config in `e2e/.bazelrc`.
   It needs Linux and Bazel and takes minutes per toolchain. CI runs one job per
   toolchain; run one locally with
   `uv run pytest codeql/tests/e2e/test_e2e.py -k score-gcc-12-x86_64`.

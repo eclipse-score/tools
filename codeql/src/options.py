@@ -64,7 +64,7 @@ class TracedBuild:
 
 @dataclass(frozen=True)
 class QuerySuite:
-    """A suite of a pre-compiled coding-standards pack, written `<pack>:<suite>`."""
+    """A suite of a pre-compiled query pack, written `<pack>:<suite>`."""
 
     # Pack name, e.g. `misra-cpp`.
     pack: str

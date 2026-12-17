@@ -62,6 +62,8 @@ GOTO_RULE = "cpp/misra/goto-statement-should-not-be-used"
 UNION_RULE = "cpp/misra/union-keyword-used"
 LINKAGE_RULE = "cpp/misra/external-linkage-not-declared-in-header-file-misra"
 DEVIATED_RULE = "cpp/misra/unused-limited-visibility-variable"
+# One of CodeQL's own queries, part of the suite `cpp-queries:cpp-code-scanning`.
+FORMAT_RULE = "cpp/wrong-type-format-argument"
 
 
 @dataclass(frozen=True)
@@ -379,6 +381,36 @@ def test_a_build_tool_is_neither_analysed_nor_reported_as_missing(
     )
     assert file in analysis.integrity_report
     assert "generator.cpp" not in analysis.integrity_report
+
+
+# One toolchain is enough: the test checks which queries run, not the compiler.
+@pytest.mark.parametrize("toolchain_config", ["score-gcc-12-x86_64"])
+def test_code_scanning_queries_run_together_with_a_coding_standard(
+    toolchain_config: str, tmp_path: Path
+):
+    """
+    Given a source file with a problem that one of CodeQL's own queries reports
+    When it is analysed with a MISRA C++ suite and CodeQL's code scanning suite
+    Then one SARIF run has the rules of both suites, and the problem is reported
+    And each metric, e.g. the number of lines, refers to the rule it belongs to
+    And the compliance summary still covers MISRA C++
+    """
+    analysis = analyse("//:codeql_code_scanning", toolchain_config, tmp_path)
+
+    assert len(analysis.sarif["runs"]) == 1
+    run = analysis.sarif["runs"][0]
+    rules = [rule["id"] for rule in run["tool"]["driver"]["rules"]]
+    assert {GOTO_RULE, FORMAT_RULE} <= set(rules)
+    metrics = run["properties"]["metricResults"]
+    assert metrics
+    for metric in metrics:
+        assert rules[metric["rule"]["index"]] == metric["rule"]["id"]
+        assert rules[metric["ruleIndex"]] == metric["ruleId"]
+    file = "sample/security.cpp"
+    assert (
+        Finding(FORMAT_RULE, file, line_of(file, "std::printf(")) in analysis.findings
+    )
+    assert "MISRA C++:2023" in analysis.compliance_summary
 
 
 def test_the_sarif_has_a_code_scanning_category(production_alone: Analysis):

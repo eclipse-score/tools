@@ -10,7 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Analysis of a database with pre-compiled coding-standards query packs."""
+"""Analysis of a database with pre-compiled query packs."""
 
 from __future__ import annotations
 

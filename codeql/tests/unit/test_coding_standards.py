@@ -12,10 +12,13 @@
 # *******************************************************************************
 from __future__ import annotations
 
+import json
 from dataclasses import fields
 from pathlib import Path
 
-from codeql.src.coding_standards import recategorize_sarif
+import pytest
+
+from codeql.src.coding_standards import has_guidelines, recategorize_sarif
 from codeql.src.options import Tools
 
 
@@ -31,3 +34,25 @@ def test_recategorization_needs_the_top_level_key(tmp_path: Path):
 
     # When / Then the recategorization script is not run
     recategorize_sarif(tools, config, tmp_path / "codeql.sarif")
+
+
+@pytest.mark.parametrize(
+    ("tags", "expected"),
+    [
+        (["external/misra/obligation/required"], True),
+        (["external/cert/obligation/rule"], True),
+        (["security", "external/cwe/cwe-686"], False),
+        ([], False),
+    ],
+)
+def test_only_coding_standard_queries_count_as_guidelines(
+    tmp_path: Path, tags: list[str], expected: bool
+):
+    """The compliance summary is only kept if at least one guideline was checked."""
+    sarif = tmp_path / "codeql.sarif"
+    rule = {"id": "a", "properties": {"tags": tags}}
+    sarif.write_text(
+        json.dumps({"runs": [{"tool": {"driver": {"rules": [rule]}}, "results": []}]})
+    )
+
+    assert has_guidelines(sarif) is expected
