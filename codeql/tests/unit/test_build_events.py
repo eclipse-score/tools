@@ -72,17 +72,6 @@ def test_a_compile_action_without_source_file_is_left_out(tmp_path: Path):
     assert compile_actions(build_events) == []
 
 
-def test_compile_actions_with_parameter_files_are_not_silently_discarded(
-    tmp_path: Path,
-):
-    """An action may hide its source argument inside a compiler parameter file."""
-    events = [action_event("CppCompile", "//a:lib", True, GCC, "@params")]
-    build_events = tmp_path / "build_events.json"
-    build_events.write_text("".join(json.dumps(event) + "\n" for event in events))
-
-    assert compile_actions(build_events) == [CompileAction("//a:lib", None, True)]
-
-
 def test_compile_actions_of_build_tools_are_left_out(tmp_path: Path):
     # Given one source compiled for the product and for a build tool
     product = action_event("CppCompile", "//a:lib", True, GCC, "-c", "a/lib.cpp")

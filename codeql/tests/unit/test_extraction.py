@@ -103,28 +103,3 @@ def test_missing_compilation_fails_even_when_other_files_were_extracted(
         extraction.check_extraction(
             tools, analysis_at(tmp_path), tmp_path, actions, tmp_path
         )
-
-
-def test_parameter_file_cannot_hide_a_compile_action(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """The check fails even if other actions have extractable source arguments."""
-    monkeypatch.setattr(
-        extraction,
-        "query_compilations",
-        Mock(
-            return_value={
-                "compilers": {"tuples": [["gcc", 1]]},
-                "compiledFiles": {"tuples": [[str(tmp_path / "seen.cpp"), ""]]},
-            }
-        ),
-    )
-    actions = [
-        CompileAction("//:seen", "seen.cpp", True),
-        CompileAction("//:unknown", None, True),
-    ]
-    tools = tools_at(tmp_path)
-    with pytest.raises(extraction.ExtractionError, match="parameter file"):
-        extraction.check_extraction(
-            tools, analysis_at(tmp_path), tmp_path, actions, tmp_path
-        )

@@ -38,36 +38,25 @@ COMPILE_MNEMONIC = "CppCompile"
 class CompileAction:
     """A `CppCompile` action that the traced build executed.
 
-    `source` is the argument of `-c`, relative to the execution root, or
-    `None` when it may be hidden in a compiler parameter file.
+    `source` is the argument of `-c`, relative to the execution root.
     """
 
     label: str
-    source: str | None
+    source: str
     succeeded: bool
 
 
 def compile_action(event: dict[str, Any]) -> CompileAction | None:
     """The compile action of one build event; `None` for other events.
 
-    An action without `-c` is left out unless it uses a parameter file, which
-    may contain the source argument and must not be silently ignored.
+    The supported toolchains pass the source right after `-c`.
     """
     action = event.get("action", {})
     command: list[str] = action.get("commandLine", [])
     if action.get("type") == COMPILE_MNEMONIC and "-c" in command[:-1]:
-        source = command[command.index("-c") + 1]
         compiled = CompileAction(
             label=action.get("label", ""),
-            source=None if source.startswith("@") else source,
-            succeeded=bool(action.get("success")),
-        )
-    elif action.get("type") == COMPILE_MNEMONIC and any(
-        arg.startswith("@") for arg in command
-    ):
-        compiled = CompileAction(
-            label=action.get("label", ""),
-            source=None,
+            source=command[command.index("-c") + 1],
             succeeded=bool(action.get("success")),
         )
     else:

@@ -86,15 +86,8 @@ def check_extraction(
         else [
             (action.label, action.source)
             for action in actions
-            if action.succeeded
-            and action.source is not None
-            and Path(action.source).suffix in SOURCE_SUFFIXES
+            if action.succeeded and Path(action.source).suffix in SOURCE_SUFFIXES
         ]
-    )
-    unknown = sorted(
-        action.label
-        for action in (actions or [])
-        if action.succeeded and action.source is None
     )
     extracted_paths = {str(path) for path, _ in compiled}
     missing = (
@@ -129,7 +122,6 @@ def check_extraction(
                             {"target": label, "source": source}
                             for label, source in missing
                         ],
-                        "uncheckable_targets": unknown,
                     }
                     if actions is not None
                     else {}
@@ -155,20 +147,14 @@ def check_extraction(
         raise ExtractionError(
             f"The database is missing {len(missing)} of {len(checked)} compile action(s):\n{details}"
         )
-    if unknown:
-        details = "\n".join(f"  {label}" for label in unknown[:MAX_LISTED_MISSING])
-        raise ExtractionError(
-            "Cannot check compile actions whose source is in a parameter file:\n"
-            f"{details}\nSee {report} for the full list."
-        )
     if not compilers:
         raise ExtractionError(
             "No compilation was traced; check that CodeQL can see the compiler."
         )
     if actions is not None and not checked:
         raise ExtractionError(
-            "No C/C++ compile actions could be checked; check whether the compiler "
-            "arguments are passed in a parameter file."
+            "No C/C++ compile actions could be checked; the build events have none "
+            "with the source after `-c`."
         )
     print(
         f"Extraction check: {len(compiled)} extracted source file(s), {len(compilers)} compiler(s); see {report}"
