@@ -43,3 +43,16 @@ codeql_analysis(
     ],
     targets = ["//sample:production"],
 )
+
+# Both standards with a changed configuration: filtered-queries.yml turns one rule
+# off, recategorizations.yml makes one rule stricter.
+codeql_analysis(
+    name = "codeql_configured",
+    codescanning_config = ":filtered-queries.yml",
+    coding_standards_config = "recategorizations.yml",
+    suites = [
+        "misra-cpp:misra-cpp-default",
+        "cert-cpp:cert-cpp-default",
+    ],
+    targets = ["//sample:production"],
+)

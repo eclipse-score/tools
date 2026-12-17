@@ -27,6 +27,7 @@ as its own job; run one with
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -57,6 +58,7 @@ TOOLCHAINS = [
 ]
 
 GOTO_RULE = "cpp/misra/goto-statement-should-not-be-used"
+# CodeQL query for MISRA C++:2023 RULE-12-3-1, configured in recategorizations.yml.
 UNION_RULE = "cpp/misra/union-keyword-used"
 LINKAGE_RULE = "cpp/misra/external-linkage-not-declared-in-header-file-misra"
 DEVIATED_RULE = "cpp/misra/unused-limited-visibility-variable"
@@ -466,3 +468,79 @@ def test_suites_of_two_standards_run_together(
     assert two_standards.findings >= findings_in_production
     assert "MISRA C++:2023" in two_standards.compliance_summary
     assert "CERT C++ 2016" in two_standards.compliance_summary
+
+
+@pytest.fixture(scope="module", params=["score-gcc-12-x86_64"])
+def configured_sarif(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> dict[str, Any]:
+    """Create a database in one run and analyse it in a second one.
+
+    Both runs start in a subdirectory and get relative paths.
+    """
+    bazel = shutil.which("bazelisk") or shutil.which("bazel")
+    if bazel is None:
+        pytest.fail("Bazel (bazelisk) is required for the end-to-end test")
+    output = tmp_path_factory.mktemp("configured")
+    database = output / "database"
+    args = [
+        bazel,
+        "run",
+        "//:codeql_configured",
+        "--",
+        f"--output-dir={os.path.relpath(output, SAMPLE)}",
+        f"--database={os.path.relpath(database, SAMPLE)}",
+        f"--bazel={bazel}",
+        f"--build-config={request.param}",
+    ]
+    subprocess.run([*args, "--phase=create-database"], cwd=SAMPLE, check=True)
+    assert database.is_dir()
+    assert not (output / "codeql.sarif").exists()
+    # A second build would fail with this Bazel, so the saved database must be used.
+    subprocess.run(
+        [*args, "--phase=analyze-database", "--bazel=/bin/false"],
+        cwd=SAMPLE,
+        check=True,
+    )
+    return json.loads((output / "codeql.sarif").read_text())
+
+
+def test_query_filter_excludes_goto_but_keeps_union_findings(
+    configured_sarif: dict[str, Any],
+):
+    """filtered-queries.yml turns the goto rule off; the union rule still has findings."""
+    rules = {
+        result["ruleId"]
+        for run in configured_sarif["runs"]
+        for result in run["results"]
+    }
+    assert GOTO_RULE not in rules
+    assert UNION_RULE in rules
+
+
+def test_query_filter_keeps_both_standards(configured_sarif: dict[str, Any]):
+    """With query filters, the rules of MISRA C++ and CERT C++ still run together."""
+    packs = {
+        extension["name"]
+        for run in configured_sarif["runs"]
+        for extension in run["tool"]["extensions"]
+    }
+    assert "codeql/misra-cpp-coding-standards" in packs
+    assert "codeql/cert-cpp-coding-standards" in packs
+
+
+def test_recategorization_changes_the_obligation_in_sarif(
+    configured_sarif: dict[str, Any],
+):
+    """RULE-12-3-1 becomes mandatory; the SARIF still shows that it was required."""
+    rules = [
+        rule
+        for run in configured_sarif["runs"]
+        for rule in run["tool"]["driver"]["rules"]
+        if rule["id"] == UNION_RULE
+    ]
+    assert len(rules) == 1
+    tags = rules[0]["properties"]["tags"]
+    obligations = [tag for tag in tags if tag.startswith("external/misra/obligation/")]
+    assert obligations == ["external/misra/obligation/mandatory"]
+    assert "external/misra/original-obligation/required" in tags

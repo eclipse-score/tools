@@ -60,10 +60,10 @@ def test_an_unknown_suite_lists_the_suites_of_its_pack(tmp_path: Path):
         tmp_path / "cert", "cert-cpp", "cert-cpp-l1", "cert-cpp-default"
     )
 
-    # When / Then a suite the pack does not have names the ones it has
+    # When / Then a wrong suite name fails, and the error lists the valid names
     with pytest.raises(RuntimeError, match="are: cert-cpp-default, cert-cpp-l1"):
         resolve_suite({"cert-cpp": qlpack}, QuerySuite("cert-cpp", "cert-cpp-l4"))
-    # And a pack the target does not provide is named
+    # And a pack that is not available fails, and the error names that pack
     with pytest.raises(RuntimeError, match="pack 'autosar-cpp' is not available"):
         resolve_suite(
             {"cert-cpp": qlpack}, QuerySuite("autosar-cpp", "autosar-default")
