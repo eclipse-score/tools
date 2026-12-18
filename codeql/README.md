@@ -11,7 +11,11 @@
   SPDX-License-Identifier: Apache-2.0
 ----------------------------------------------------------------------------- -->
 
-# CodeQL analysis
+# CodeQL analysis for C/C++
+
+Checks C/C++ code that you build with Bazel against coding standards such as
+MISRA C++. Other languages do not need this tool: GitHub can check them directly,
+see [How to check your code with CodeQL on GitHub](docs/workflows.md).
 
 > [!IMPORTANT]
 > **Limited and incomplete.** The analysis works, but it does not meet all of
@@ -158,20 +162,14 @@ one set of alerts per category, and the category of the SARIF is the analysis
 name, so analyses of several toolchains or platforms keep their own alerts.
 Findings removed by deviation records are not in the SARIF.
 
-```yaml
-jobs:
-  codeql:
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      security-events: write
-    steps:
-      - uses: actions/checkout@v7
-      - run: bazel run //:codeql -- --output-dir=codeql --analysis-name=codeql-linux
-      - uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: codeql/codeql-linux.sarif
-```
+To set this up in your repository, follow
+[How to check your code with CodeQL on GitHub](docs/workflows.md). It also shows
+how to check other languages, such as Python or Rust.
+
+> [!IMPORTANT]
+> GitHub rejects your results while CodeQL's *default setup* is on in your
+> repository. Before you turn it off, add the other languages that it checks to
+> your workflow. Otherwise GitHub no longer checks them.
 
 ## Compilers
 
