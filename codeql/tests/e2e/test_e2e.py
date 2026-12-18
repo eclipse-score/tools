@@ -33,8 +33,9 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -94,7 +95,9 @@ class Analysis:
         deviations_report: Text of the deviations report.
         sarif: The SARIF document.
         output_files: Names of the files in the output directory.
-        compliance_summary: Text of the guideline compliance summary.
+        report_files: Names of the files in the report directory.
+        compliance_summary: Text of the guideline compliance summary, empty if
+            the run did not write one.
     """
 
     sarif_categories: list[str]
@@ -104,6 +107,7 @@ class Analysis:
     deviations_report: str
     sarif: dict[str, Any]
     output_files: frozenset[str]
+    report_files: frozenset[str]
     compliance_summary: str
 
 
@@ -151,7 +155,11 @@ def read_findings(sarif: Path) -> frozenset[Finding]:
 
 
 def analyse(
-    target: str, toolchain: str, output_dir: Path, analysis_name: str = "codeql"
+    target: str,
+    toolchain: str,
+    output_dir: Path,
+    analysis_name: str = "codeql",
+    extra_args: Sequence[str] = (),
 ) -> Analysis:
     """Runs one `codeql_analysis` target of the sample module.
 
@@ -160,6 +168,7 @@ def analyse(
         toolchain: Config of the toolchain in .bazelrc.
         output_dir: Empty directory for the SARIF file and the reports.
         analysis_name: Name of the analysis and its Code Scanning category.
+        extra_args: More arguments of the run; they override the ones above.
 
     Returns:
         The outputs of the run.
@@ -178,11 +187,13 @@ def analyse(
             f"--analysis-name={analysis_name}",
             f"--bazel={bazel}",
             f"--build-config={toolchain}",
+            *extra_args,
         ],
         cwd=E2E,
         check=True,
     )
     reports = output_dir / "analysis_reports" / analysis_name
+    summary = reports / "guideline_compliance_summary.md"
     sarif_path = output_dir / f"{analysis_name}.sarif"
     sarif = json.loads(sarif_path.read_text())
     return Analysis(
@@ -201,7 +212,8 @@ def analyse(
             if extension["name"].endswith("-coding-standards")
             and not extension["name"].startswith("codeql/common-")
         ),
-        compliance_summary=(reports / "guideline_compliance_summary.md").read_text(),
+        report_files=frozenset(path.name for path in reports.iterdir()),
+        compliance_summary=summary.read_text() if summary.exists() else "",
     )
 
 
@@ -383,10 +395,47 @@ def test_a_build_tool_is_neither_analysed_nor_reported_as_missing(
     assert "generator.cpp" not in analysis.integrity_report
 
 
-# One toolchain is enough: the test checks which queries run, not the compiler.
-@pytest.mark.parametrize("toolchain_config", ["score-gcc-12-x86_64"])
+class CodeScanningRuns(NamedTuple):
+    """Two analyses of the same database of the sample target `security`."""
+
+    # With a MISRA C++ suite and CodeQL's code scanning suite.
+    with_misra: Analysis
+    # With CodeQL's code scanning suite only.
+    alone: Analysis
+
+
+# One toolchain is enough: the tests check which queries run, not the compiler.
+@pytest.fixture(scope="module", params=["score-gcc-12-x86_64"])
+def code_scanning(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> CodeScanningRuns:
+    """Analyse the target `security` twice, but trace its build only once.
+
+    The first run keeps its database; the second run only analyses it.
+    """
+    database = tmp_path_factory.mktemp("code_scanning") / "database"
+    with_misra = analyse(
+        "//:codeql_code_scanning",
+        request.param,
+        tmp_path_factory.mktemp("with_misra"),
+        extra_args=[f"--database={database}"],
+    )
+    alone = analyse(
+        "//:codeql_code_scanning_only",
+        request.param,
+        tmp_path_factory.mktemp("alone"),
+        # A second build would fail with this Bazel, so the saved database must be used.
+        extra_args=[
+            f"--database={database}",
+            "--phase=analyze-database",
+            "--bazel=/bin/false",
+        ],
+    )
+    return CodeScanningRuns(with_misra, alone)
+
+
 def test_code_scanning_queries_run_together_with_a_coding_standard(
-    toolchain_config: str, tmp_path: Path
+    code_scanning: CodeScanningRuns,
 ):
     """
     Given a source file with a problem that one of CodeQL's own queries reports
@@ -395,7 +444,7 @@ def test_code_scanning_queries_run_together_with_a_coding_standard(
     And each metric, e.g. the number of lines, refers to the rule it belongs to
     And the compliance summary still covers MISRA C++
     """
-    analysis = analyse("//:codeql_code_scanning", toolchain_config, tmp_path)
+    analysis = code_scanning.with_misra
 
     assert len(analysis.sarif["runs"]) == 1
     run = analysis.sarif["runs"][0]
@@ -411,6 +460,30 @@ def test_code_scanning_queries_run_together_with_a_coding_standard(
         Finding(FORMAT_RULE, file, line_of(file, "std::printf(")) in analysis.findings
     )
     assert "MISRA C++:2023" in analysis.compliance_summary
+
+
+def test_without_a_coding_standard_there_is_no_compliance_summary(
+    code_scanning: CodeScanningRuns,
+):
+    """
+    Given the same source file
+    When it is analysed with CodeQL's code scanning suite only
+    Then the problem is reported
+    And there is no compliance summary, which would claim compliance although
+        no guideline was checked
+    And the other reports are still written
+    """
+    analysis = code_scanning.alone
+
+    file = "sample/security.cpp"
+    assert (
+        Finding(FORMAT_RULE, file, line_of(file, "std::printf(")) in analysis.findings
+    )
+    assert "guideline_compliance_summary.md" not in analysis.report_files
+    assert {
+        "database_integrity_report.md",
+        "deviations_report.md",
+    } <= analysis.report_files
 
 
 def test_the_sarif_has_a_code_scanning_category(production_alone: Analysis):

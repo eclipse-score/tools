@@ -43,6 +43,14 @@ codeql_analysis(
     targets = ["//sample:security"],
 )
 
+# CodeQL's own security queries alone, without a coding standard. The test
+# analyses the database of codeql_code_scanning with it, without a second build.
+codeql_analysis(
+    name = "codeql_code_scanning_only",
+    suites = ["cpp-queries:cpp-code-scanning"],
+    targets = ["//sample:security"],
+)
+
 # Both C++ targets together, the way a module analyses its production code:
 # the testonly target is excluded by default.
 codeql_analysis(

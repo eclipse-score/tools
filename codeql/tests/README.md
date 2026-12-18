@@ -21,7 +21,8 @@
   and the production target with the MISRA C++ and CERT C++ suites at once,
   with every toolchain in `TOOLCHAINS`: the S-CORE GCC 12 and 15 for x86_64
   and aarch64, and LLVM. One more analysis runs CodeQL's own queries together
-  with MISRA C++, only with the S-CORE GCC 12 for x86_64.
+  with MISRA C++, only with the S-CORE GCC 12 for x86_64. Its database is then
+  analysed again with CodeQL's own queries alone, without a second build.
   Each toolchain is a config in `e2e/.bazelrc`.
   It needs Linux and Bazel and takes minutes per toolchain. CI runs one job per
   toolchain; run one locally with
