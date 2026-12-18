@@ -158,10 +158,10 @@ query-filters:
 Bazel downloads only the packs that `suites` names. `cpp-queries` is part of
 the CodeQL bundle, so it needs no extra download.
 
-Do not use the old suites `cpp-lgtm` and `cpp-lgtm-full` of `cpp-queries`. With
-them, comments such as `// lgtm[...]` or `// codeql[...]` in the source suppress
-findings, also those of the other suites. The compliance summary would count
-these findings as deviations, although there is no deviation record.
+The old suites `cpp-lgtm` and `cpp-lgtm-full` of `cpp-queries` are rejected.
+With them, comments such as `// lgtm[...]` or `// codeql[...]` in the source
+would suppress findings of all suites, without a deviation record. Their checks
+are also in `cpp-security-and-quality`.
 
 Deviations and guideline recategorizations of `coding-standards.yml` apply to
 every standard. The compliance reports cover only the coding standards. Findings

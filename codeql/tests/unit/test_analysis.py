@@ -19,6 +19,7 @@ import yaml
 
 from codeql.src.analysis import (
     PackSuite,
+    SuiteError,
     coding_standards_root,
     query_suite,
     resolve_suite,
@@ -68,6 +69,17 @@ def test_an_unknown_suite_lists_the_suites_of_its_pack(tmp_path: Path):
         resolve_suite(
             {"cert-cpp": qlpack}, QuerySuite("autosar-cpp", "autosar-default")
         )
+
+
+@pytest.mark.parametrize("name", ["cpp-lgtm", "cpp-lgtm-full"])
+def test_the_lgtm_suites_are_rejected(tmp_path: Path, name: str):
+    """These suites let source comments suppress findings without a deviation record."""
+    # Given the pack of CodeQL's own queries, which has the suite
+    qlpack = write_pack(tmp_path / "cpp-queries", "cpp-queries", name)
+
+    # When / Then the suite is rejected, and the error names an alternative
+    with pytest.raises(SuiteError, match="cpp-security-and-quality"):
+        resolve_suite({"cpp-queries": qlpack}, QuerySuite("cpp-queries", name))
 
 
 def test_coding_standards_root_is_four_levels_above_the_common_pack(tmp_path: Path):
