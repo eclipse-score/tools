@@ -15,13 +15,18 @@
 load("@rules_python//python:defs.bzl", "py_binary")
 
 _CODEQL = Label("@codeql_bundle//:cli")
-# The pre-compiled C++ packs of the coding-standards release, by pack name:
-# their files and their qlpack.yml. The C packs are left out, because the
-# compliance reports would show their rules as C++ rules, see
-# https://github.com/eclipse-score/tools/issues/118.
+# The query packs that `suites` can name. A pack is a collection of CodeQL
+# queries, here already compiled. Each entry has two labels: all files of the
+# pack, and its qlpack.yml, the file with the full name and the version.
+# - `cpp-queries` has CodeQL's own queries and is part of the CodeQL bundle.
+# - The other packs come from the coding-standards release, one per C++ standard.
+#   The release also has packs for C. They are left out, because the compliance
+#   reports would show their rules as C++ rules, see
+#   https://github.com/eclipse-score/tools/issues/118.
 _PACKS = {
     "autosar-cpp": (Label("@codeql_autosar_cpp_pack//:pack"), Label("@codeql_autosar_cpp_pack//:pack/qlpack.yml")),
     "cert-cpp": (Label("@codeql_cert_cpp_pack//:pack"), Label("@codeql_cert_cpp_pack//:pack/qlpack.yml")),
+    "cpp-queries": (Label("@codeql_bundle//:cpp_queries"), Label("@codeql_bundle//:cpp_queries_qlpack")),
     "misra-cpp": (Label("@codeql_misra_cpp_pack//:pack"), Label("@codeql_misra_cpp_pack//:pack/qlpack.yml")),
 }
 _PROCESS_CONFIG = Label("@codeql_coding_standards//:process_coding_standards_config")
@@ -53,7 +58,7 @@ def codeql_analysis(
 
     The run traces `bazel build <targets>` in the calling workspace (no caches,
     so CodeQL sees every compile action), analyses the database
-    with a pre-compiled codeql-coding-standards pack and writes
+    with pre-compiled query packs and writes
     `<analysis-name>.sarif` plus the coding standards' compliance reports
     (`analysis_reports/<analysis-name>/`).
 
@@ -71,8 +76,8 @@ def codeql_analysis(
             if some targets fail; the database integrity report shows the result.
         suites: Query suites as `<pack>:<suite>`, e.g. `"cert-cpp:cert-cpp-l1"`,
             run together on one database. Packs: autosar-cpp, cert-cpp,
-            misra-cpp; a suite is a file of the pack's `codeql-suites/`,
-            without `.qls` (see "Rule sets" in the README).
+            cpp-queries, misra-cpp; a suite is a file of the pack's
+            `codeql-suites/`, without `.qls` (see "Rule sets" in the README).
         coding_standards_config: Workspace-relative path of the
             `coding-standards.yml` whose guideline recategorizations are applied
             to the SARIF. Deviations are picked up from every

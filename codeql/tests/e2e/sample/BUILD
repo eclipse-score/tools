@@ -57,6 +57,15 @@ cc_library(
     tags = ["manual"],
 )
 
+# Code with a problem that one of CodeQL's own queries reports. It is manual, so
+# that //sample/... does not select it: only the analysis of these queries
+# builds it.
+cc_library(
+    name = "security",
+    srcs = ["security.cpp"],
+    tags = ["manual"],
+)
+
 # Not built by //sample/..., like any manual target in a wildcard pattern; its
 # source does not compile.
 cc_library(

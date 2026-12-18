@@ -10,7 +10,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Analysis of a database with pre-compiled coding-standards query packs."""
+"""Analysis of a database with pre-compiled query packs."""
 
 from __future__ import annotations
 
@@ -25,6 +25,18 @@ from .files import read_yaml
 from .options import Analysis, QuerySuite, Tools
 
 SUITES_DIR = "codeql-suites"
+# Suites of `cpp-queries` that are rejected, with the reason. They are the query
+# set of LGTM.com, the predecessor of GitHub Code Scanning. Besides checks that
+# `cpp-security-and-quality` also has, they run the query `cpp/alert-suppression`:
+# it turns comments such as `// lgtm[...]` or `// codeql[...]` into suppressions,
+# for the findings of all suites, without a deviation record.
+REJECTED_SUITES = {
+    QuerySuite("cpp-queries", name): (
+        "comments in the source would suppress findings without a deviation "
+        "record; use cpp-queries:cpp-security-and-quality instead"
+    )
+    for name in ("cpp-lgtm", "cpp-lgtm-full")
+}
 
 
 class SuiteError(RuntimeError):
@@ -50,7 +62,14 @@ class PackSuite:
 
 
 def resolve_suite(packs: dict[str, Path], suite: QuerySuite) -> PackSuite:
-    """Find a suite in the pre-compiled packs; fails if the pack or the suite is missing."""
+    """Find a suite in the pre-compiled packs.
+
+    Fails if the pack or the suite is missing, or if the suite is rejected.
+    """
+    if suite in REJECTED_SUITES:
+        raise SuiteError(
+            f"Query suite '{suite}' is not allowed: {REJECTED_SUITES[suite]}"
+        )
     if suite.pack not in packs:
         raise SuiteError(
             f"Query suite '{suite}': pack '{suite.pack}' is not available; "

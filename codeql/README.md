@@ -26,8 +26,8 @@ see [How to check your code with CodeQL on GitHub](docs/workflows.md).
 
 `codeql_analysis` defines a `bazel run` target that analyses C/C++ code with
 CodeQL and the [CodeQL Coding Standards](https://github.com/github/codeql-coding-standards):
-MISRA C++:2023 by default, and AUTOSAR C++ or CERT C++ on request
-([Rule sets](#rule-sets)).
+MISRA C++:2023 by default, and AUTOSAR C++, CERT C++ or CodeQL's own security
+and quality checks on request ([Rule sets](#rule-sets)).
 
 - **Traced build**: the database is created by tracing a real `bazel build` of
   the given targets. CodeQL sees every compile action (see
@@ -115,16 +115,24 @@ executable of the traced build, e.g. a wrapper that adds startup options).
 
 ## Rule sets
 
-The rules come from the pre-compiled packs of the pinned
-[CodeQL Coding Standards release](https://github.com/github/codeql-coding-standards/releases).
-`suites` selects any suite of any of these packs; all suites run in one pass
-over the database and end up in one SARIF.
+CodeQL checks code with *queries*: each looks for one kind of problem. A *pack*
+is a collection of queries, and a *suite* is a named selection from a pack.
+There are two sources of packs:
+
+- the pinned [CodeQL Coding Standards release](https://github.com/github/codeql-coding-standards/releases),
+  with one pack per coding standard, and
+- the pinned CodeQL bundle, with CodeQL's own C/C++ queries in the pack
+  `cpp-queries`. They do not belong to a coding standard.
+
+`suites` can name any suites of the packs in this table. All of them run
+together on one database, and their findings are in one SARIF file.
 
 | Pack | Standard | Suites (`codeql-suites/`) |
 | --- | --- | --- |
 | `misra-cpp` | MISRA C++:2023 | `misra-cpp-default`, `-mandatory`, `-required`, `-advisory`, `-single-translation-unit` |
 | `autosar-cpp` | AUTOSAR C++ (R22-11) | `autosar-default`, `-required`, `-advisory`, `-audit`, `-single-translation-unit` |
 | `cert-cpp` | SEI CERT C++ (2016) | `cert-cpp-default`, `-l1`, `-l2`, `-l3`, `-single-translation-unit` |
+| `cpp-queries` | None: CodeQL's own security and quality queries | `cpp-code-scanning` (what GitHub Code Scanning runs by default), `cpp-security-extended`, `cpp-security-and-quality` |
 
 The table shows the main suites of release 2.63.0, `-l1` standing for
 `cert-cpp-l1` and so on. A suite that a pack lacks fails the run before the
@@ -151,9 +159,19 @@ query-filters:
       id: cpp/misra/goto-statement-should-not-be-used
 ```
 
-Bazel downloads only the packs that `suites` names. Deviations and guideline
-recategorizations of `coding-standards.yml` apply to every standard. MISRA C
-and CERT C are [not supported yet](https://github.com/eclipse-score/tools/issues/118).
+Bazel downloads only the packs that `suites` names. `cpp-queries` is part of
+the CodeQL bundle, so it needs no extra download.
+
+The old suites `cpp-lgtm` and `cpp-lgtm-full` of `cpp-queries` are rejected.
+With them, comments such as `// lgtm[...]` or `// codeql[...]` in the source
+would suppress findings of all suites, without a deviation record. Their checks
+are also in `cpp-security-and-quality`.
+
+Deviations and guideline recategorizations of `coding-standards.yml` apply to
+every standard. The compliance reports cover only the coding standards. Findings
+of `cpp-queries` are in the SARIF file, but not in these reports. If `suites`
+names no coding standard, there is no `guideline_compliance_summary.md`.
+MISRA C and CERT C are [not supported yet](https://github.com/eclipse-score/tools/issues/118).
 
 ## CI and GitHub Code Scanning
 
