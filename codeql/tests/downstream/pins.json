@@ -1,14 +1,14 @@
 {
   "baselibs": {
     "repository": "eclipse-score/baselibs",
-    "commit": "7f57a44e8b02686e6e6804f4cd8489ee28e57219"
+    "commit": "36be5f8867c6a12e9594f1d06eeb285e82abb8c1"
   },
   "communication": {
     "repository": "eclipse-score/communication",
-    "commit": "571246f06935ee0a7a10e46a5dc678c02c1a6bdd"
+    "commit": "0364e90c539e3ecf726dd223109b4fb6d3517af2"
   },
   "persistency": {
     "repository": "eclipse-score/persistency",
-    "commit": "6392041115ee7cbc98e5ef40fb45cbe476e1b780"
+    "commit": "b2a07bc14b6715d51b07811907ce6fb8de345ada"
   }
 }
