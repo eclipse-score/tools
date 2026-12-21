@@ -79,6 +79,7 @@ comes from one rule, `cpp/misra/type-aliases-declaration`, in persistency
 from `cpp/misra/object-used-while-in-potentially-moved-from-state`.
 The Baselibs QNX and communication LLVM ranges include differences observed
 after the CodeQL 2.25.6 upgrade against baselines made with an older version.
+The Baselibs GCC 12 baseline uses CodeQL 2.23.9.
 
 Run the QNX regression test for baselibs (takes a few minutes):
 

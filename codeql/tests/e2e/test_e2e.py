@@ -64,7 +64,7 @@ UNION_RULE = "cpp/misra/union-keyword-used"
 LINKAGE_RULE = "cpp/misra/external-linkage-not-declared-in-header-file-misra"
 DEVIATED_RULE = "cpp/misra/unused-limited-visibility-variable"
 # One of CodeQL's own queries, part of the suite `cpp-queries:cpp-code-scanning`.
-FORMAT_RULE = "cpp/wrong-type-format-argument"
+FORMAT_RULE = "cpp/wrong-number-format-arguments"
 
 
 @dataclass(frozen=True)

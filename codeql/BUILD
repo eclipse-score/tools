@@ -36,6 +36,7 @@ compiled_pack(
 py_library(
     name = "codeql",
     srcs = ["__init__.py"] + glob(["src/*.py"]),
+    data = ["src/clang_builtins.h"],
     # Makes `codeql.src` importable from the repository root, also as an
     # external repository.
     imports = [".."],

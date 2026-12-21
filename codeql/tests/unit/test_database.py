@@ -16,6 +16,7 @@ from pathlib import Path
 
 from codeql.src.database import (
     bazel_build_command,
+    merged_environment,
     production_query,
 )
 from codeql.src.options import TracedBuild
@@ -72,6 +73,23 @@ def test_traced_build_bypasses_caches_and_forwards_tracer_environment():
     ]
     assert "--keep_going" not in command
     assert "--skip_incompatible_explicit_targets" not in command
+
+
+def test_frontend_options_preserve_existing_extractor_options():
+    # Given the user and tracer both set frontend options
+    key = "CODEQL_EXTRACTOR_CPP_OPTION_FRONTEND_OPTIONS"
+
+    # When the environments are merged
+    env = merged_environment(
+        {key: "--user-option"}, {key: "--preinclude\n/clang_builtins.h"}
+    )
+
+    # Then each option remains a separate argument in CodeQL's array format
+    assert env[key].splitlines() == [
+        "--preinclude",
+        "/clang_builtins.h",
+        "--user-option",
+    ]
 
 
 def test_production_targets_skip_incompatible_ones_and_keep_going_is_optional():
