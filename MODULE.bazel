@@ -84,10 +84,8 @@ codeql_release_pack = use_repo_rule("//codeql/third_party:codeql_release_pack.bz
 
 codeql_coding_standards = use_repo_rule("//codeql/third_party:codeql_release_pack.bzl", "codeql_coding_standards")
 
-# Pin the CodeQL CLI to 2.25.6, the next version targeted by CodeQL Coding Standards.
-# Upstream CLI upgrades require additional verification for ISO 26262 tool qualification
-# and therefore lag behind regular CodeQL releases.
-# See https://github.com/github/codeql-coding-standards/pull/1199
+# Bundle, coding-standards sources and compiled packs must stay compatible: the
+# coding-standards release notes name the supported CodeQL CLI version.
 CODEQL_CODING_STANDARDS_VERSION = "2.63.0"
 
 CODEQL_CODING_STANDARDS_PACKS_SHA256 = "897f8bfb5a13683ad611fcdd07e4cd2cd96ab3973253c439ea6fc8882b32c8cc"
@@ -97,8 +95,8 @@ CODEQL_CODING_STANDARDS_PACKS_URL = "https://github.com/github/codeql-coding-sta
 http_archive(
     name = "codeql_bundle",
     build_file = "//codeql/third_party:codeql_bundle.BUILD",
-    sha256 = "55c5a760f8a98d882ce452f69c427116a034d91450c627bef717d4acd896632c",
-    url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.25.6/codeql-bundle-linux64.tar.gz",
+    sha256 = "0e3045fecbc325ebca368fc5536b04dc4f9b0cebf83bc412e4c8a78bc0a9fc43",
+    url = "https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.23.9/codeql-bundle-linux64.tar.gz",
 )
 
 # The compliance reports run the shared and report queries from these paths of

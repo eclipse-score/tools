@@ -14,6 +14,12 @@
 
 #include "status.h"
 
+// SSE headers are only available on x86. Clang 22 uses __builtin_elementwise_sqrt
+// in them, and even their unused inline functions must be extracted without errors.
+#if defined(__x86_64__)
+#include <emmintrin.h>
+#endif
+
 namespace sample
 {
 

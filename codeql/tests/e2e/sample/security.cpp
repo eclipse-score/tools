@@ -18,8 +18,8 @@ namespace sample
 
 void PrintLimit(const char* limit)
 {
-    // Finding: cpp/wrong-type-format-argument, %d needs an integer, not a string.
-    static_cast<void>(std::printf("limit: %d\n", limit));
+    // Finding: cpp/wrong-number-format-arguments, the second %s is missing its argument.
+    static_cast<void>(std::printf("limit: %s (%s)\n", limit));
 }
 
 }  // namespace sample

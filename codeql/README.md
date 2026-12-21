@@ -224,7 +224,7 @@ see. Its limits:
 | Toolchain | Status |
 | --- | --- |
 | S-CORE GCC 12 and 15 (Linux x86_64, aarch64) | ✅ Statically linked, extracted through the Bazel action launcher. |
-| LLVM (Linux) | ✅ Traced by CodeQL itself. |
+| LLVM (Linux) | ✅ Traced by CodeQL itself. The CodeQL 2.23.9 frontend receives a declaration for Clang 22's `__builtin_elementwise_sqrt` through `src/clang_builtins.h`, which fixes extraction of the SSE headers on x86. Some newer AVX intrinsics still cause extraction errors. |
 | QNX `qcc`/`q++` (SDP 8.0.4, 8.0.5) | ✅ Traced by CodeQL itself, with two corrections of compilations in `bazel_launchers.lua` for CodeQL bugs: `-nopipe`, which CodeQL's own configuration fails to add for `q++` ([github/codeql#23440](https://github.com/github/codeql/issues/23440)), and a libc++ macro that CodeQL's C++ front end needs ([github/codeql#23094](https://github.com/github/codeql/issues/23094)). Links run unchanged: in the SDP from qnx.com, `q++` is a symbolic link to `qcc`, and the tracer sees it as `qcc`, which links without the C++ standard library. Not in the end-to-end test, because the SDP needs credentials, but in the [downstream test](tests/README.md#downstream-regression-test). |
 
 ## Architecture

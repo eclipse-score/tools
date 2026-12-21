@@ -48,7 +48,11 @@ def merged_environment(
     """Environment of the traced processes: the tracer variables prepended to `base`."""
     env = dict(base)
     for key, value in tracer_env.items():
-        env[key] = f"{value}:{env[key]}" if key in env else value
+        # Array-valued extractor options are separated by newlines.
+        separator = (
+            "\n" if key == "CODEQL_EXTRACTOR_CPP_OPTION_FRONTEND_OPTIONS" else ":"
+        )
+        env[key] = f"{value}{separator}{env[key]}" if key in env else value
     return env
 
 
@@ -144,6 +148,7 @@ def create_database(
     compile actions that the build executed.
     """
     targets = build_targets(build, workspace)
+    builtin_declarations = Path(__file__).with_name("clang_builtins.h").resolve()
     subprocess.run(
         [
             tools.codeql,
@@ -152,6 +157,10 @@ def create_database(
             "--overwrite",
             "--begin-tracing",
             f"--extra-tracing-config={tools.tracing_config}",
+            # The frontend reads the declarations only during extraction, so
+            # Clang still compiles the original sources with its own builtins.
+            "--extractor-option=cpp.frontend_options=--preinclude",
+            f"--extractor-option=cpp.frontend_options={builtin_declarations}",
             "--language=cpp",
             f"--codescanning-config={codescanning_config}",
             f"--source-root={workspace}",
